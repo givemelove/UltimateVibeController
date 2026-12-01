@@ -188,12 +188,12 @@ function effortFace(level, pending, tick) {
 }
 
 // source: { label: 'THIS PC' | host, remote: bool, forced: bool, online: bool }
-function pageFace(page, pages, overflow, source) {
+function pageFace(page, pages, overflow, source, perPage = 6) {
   const remote = source && source.remote;
   const bg = remote ? '#dfe9ff' : DARK ? '#0d0e10' : '#e9eaee';
   const [fg, sub] = DARK && !remote ? ['#e6e7eb', '#a3a6ad'] : ['#1c1d21', '#5d6068'];
   let inner = icon(remote ? 'remote' : 'page', 50, 10, 44, fg, 1.8);
-  inner += `<text x="72" y="84" text-anchor="middle" font-size="22" font-weight="700" fill="${fg}">${page === 0 ? '1–6' : '7–12'}</text>`;
+  inner += `<text x="72" y="84" text-anchor="middle" font-size="22" font-weight="700" fill="${fg}">${page * perPage + 1}–${(page + 1) * perPage}</text>`;
   inner += `<text x="72" y="105" text-anchor="middle" font-size="14" font-weight="600" fill="${sub}">${pages > 1 ? `PAGE ${page + 1}/${pages}` : 'SLOTS'}${overflow ? ` +${overflow}` : ''}</text>`;
   if (source) {
     const tag = String(source.label || '').toUpperCase().slice(0, 12);

@@ -145,6 +145,8 @@ const type = (text, enter = true) => exec({ op: 'type', text, enter });
 // ---------- deck state ----------
 let deck = null;
 let page = 0;
+// One page per 6 sessions on the board (slots are packed, so no gaps), at least one.
+const pageCount = () => Math.max(1, Math.ceil(active().slots.filter(Boolean).length / KM.slotsPerPage));
 let tick = 0;
 const lastSent = new Map();  // key index -> hash of the image last written
 const downAt = new Map();    // "type:index" -> when it went down
@@ -204,10 +206,7 @@ function faceFor(k) {
       return R.commandFace('next', list.length ? 'Needs you' : 'All clear',
         list.length ? { accent: err ? R.COLORS.error : R.COLORS.input, badge: String(list.length) } : {});
     }
-    case 'page': {
-      const total = st.slots.filter(Boolean).length;
-      return R.pageFace(page, total > KM.slotsPerPage ? 2 : 1, st.overflow, sourceInfo());
-    }
+    case 'page': return R.pageFace(page, pageCount(), st.overflow, sourceInfo(), KM.slotsPerPage);
     case 'project': {
       const name = st.projectName();
       const i = name ? st.projects.findIndex(p => p.name.toLowerCase() === name.toLowerCase()) : -1;
@@ -245,6 +244,7 @@ function drawStrip() {
 }
 
 function draw() {
+  if (page >= pageCount()) page = pageCount() - 1; // sessions left: step back to the last page
   if (!deck) return;
   drawStrip();
   const now = Date.now();
@@ -396,7 +396,7 @@ function onPress(k, heldMs) {
       break;
     }
     case 'page':
-      if (long) cycleMode(); else page = page ? 0 : 1;
+      if (long) cycleMode(); else page = (page + 1) % pageCount();
       repaintAll();
       break;
     case 'project':
