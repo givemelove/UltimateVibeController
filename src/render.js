@@ -32,6 +32,8 @@ const ICONS = {
   ship: '<path d="M2.5 12H10l7.5-7.5"/><path d="M12.5 4.5h5v5"/><path d="M10 12l7.5 7.5"/><path d="M17.5 14.5v5h-5"/>',
   voice: '<rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21.5"/>',
   next: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z" stroke-linejoin="round"/><path d="M10 20.8a2 2 0 0 0 4 0"/>',
+  // Two arrows pressing in on a bar: squeeze the context down.
+  compact: '<path d="M12 3v6M9 6.5 12 9.5l3-3"/><path d="M12 21v-6M9 17.5l3-3 3 3"/><path d="M4.5 12h15"/>',
   plan: '<rect x="4.5" y="3.5" width="15" height="18" rx="2.5"/><path d="M8.5 9h7M8.5 13h7M8.5 17h4"/>',
   review: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.3 15.3 20.5 20.5"/><path d="M8.6 9l-1.8 1.5 1.8 1.5M12.4 9l1.8 1.5-1.8 1.5"/>',
   page: '<rect x="3.5" y="7.5" width="12" height="12" rx="2"/><path d="M8.5 4.5h10a2 2 0 0 1 2 2v10"/>',
@@ -188,12 +190,12 @@ function effortFace(level, pending, tick) {
 }
 
 // source: { label: 'THIS PC' | host, remote: bool, forced: bool, online: bool }
-function pageFace(page, pages, overflow, source) {
+function pageFace(page, pages, overflow, source, perPage = 6) {
   const remote = source && source.remote;
   const bg = remote ? '#dfe9ff' : DARK ? '#0d0e10' : '#e9eaee';
   const [fg, sub] = DARK && !remote ? ['#e6e7eb', '#a3a6ad'] : ['#1c1d21', '#5d6068'];
   let inner = icon(remote ? 'remote' : 'page', 50, 10, 44, fg, 1.8);
-  inner += `<text x="72" y="84" text-anchor="middle" font-size="22" font-weight="700" fill="${fg}">${page === 0 ? '1–6' : '7–12'}</text>`;
+  inner += `<text x="72" y="84" text-anchor="middle" font-size="22" font-weight="700" fill="${fg}">${page * perPage + 1}–${(page + 1) * perPage}</text>`;
   inner += `<text x="72" y="105" text-anchor="middle" font-size="14" font-weight="600" fill="${sub}">${pages > 1 ? `PAGE ${page + 1}/${pages}` : 'SLOTS'}${overflow ? ` +${overflow}` : ''}</text>`;
   if (source) {
     const tag = String(source.label || '').toUpperCase().slice(0, 12);

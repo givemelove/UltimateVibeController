@@ -145,6 +145,8 @@ const type = (text, enter = true) => exec({ op: 'type', text, enter });
 // ---------- deck state ----------
 let deck = null;
 let page = 0;
+// One page per 6 sessions on the board (slots are packed, so no gaps), at least one.
+const pageCount = () => Math.max(1, Math.ceil(active().slots.filter(Boolean).length / KM.slotsPerPage));
 let tick = 0;
 const lastSent = new Map();  // key index -> hash of the image last written
 const downAt = new Map();    // "type:index" -> when it went down
@@ -192,7 +194,7 @@ function faceFor(k) {
     case 'approve': return R.commandFace('approve', 'Approve');
     case 'reject': return R.commandFace('reject', 'Reject');
     case 'ship': return R.commandFace('ship', 'Ship');
-    case 'plan': return R.commandFace('plan', 'Plan');
+    case 'compact': return R.commandFace('compact', 'Compact');
     case 'voice': return R.commandFace('voice', 'Voice');
     case 'stop': return R.commandFace('stop', 'Stop');
     // The knob has its own screen on the top strip now, so this key is just the model.
@@ -204,10 +206,7 @@ function faceFor(k) {
       return R.commandFace('next', list.length ? 'Needs you' : 'All clear',
         list.length ? { accent: err ? R.COLORS.error : R.COLORS.input, badge: String(list.length) } : {});
     }
-    case 'page': {
-      const total = st.slots.filter(Boolean).length;
-      return R.pageFace(page, total > KM.slotsPerPage ? 2 : 1, st.overflow, sourceInfo());
-    }
+    case 'page': return R.pageFace(page, pageCount(), st.overflow, sourceInfo(), KM.slotsPerPage);
     case 'project': {
       const name = st.projectName();
       const i = name ? st.projects.findIndex(p => p.name.toLowerCase() === name.toLowerCase()) : -1;
@@ -245,6 +244,7 @@ function drawStrip() {
 }
 
 function draw() {
+  if (page >= pageCount()) page = pageCount() - 1; // sessions left: step back to the last page
   if (!deck) return;
   drawStrip();
   const now = Date.now();
@@ -378,7 +378,7 @@ function onPress(k, heldMs) {
       break;
     }
     case 'ship': type('push'); showOk(i); break;
-    case 'plan': type(long ? '/code-review' : '/plan'); showOk(i); break;
+    case 'compact': type(long ? '/code-review' : '/compact'); showOk(i); break;
     case 'model': {
       const cur = R.MODELS.indexOf(R.modelFamily(shownModel()));
       applyModel(long ? 'opus' : R.MODELS[(cur + 1) % R.MODELS.length], i);
@@ -396,7 +396,7 @@ function onPress(k, heldMs) {
       break;
     }
     case 'page':
-      if (long) cycleMode(); else page = page ? 0 : 1;
+      if (long) cycleMode(); else page = (page + 1) % pageCount();
       repaintAll();
       break;
     case 'project':
