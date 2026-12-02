@@ -194,7 +194,7 @@ function faceFor(k) {
     case 'approve': return R.commandFace('approve', 'Approve');
     case 'reject': return R.commandFace('reject', 'Reject');
     case 'ship': return R.commandFace('ship', 'Ship');
-    case 'plan': return R.commandFace('plan', 'Plan');
+    case 'compact': return R.commandFace('compact', 'Compact');
     case 'voice': return R.commandFace('voice', 'Voice');
     case 'stop': return R.commandFace('stop', 'Stop');
     // The knob has its own screen on the top strip now, so this key is just the model.
@@ -378,7 +378,7 @@ function onPress(k, heldMs) {
       break;
     }
     case 'ship': type('push'); showOk(i); break;
-    case 'plan': type(long ? '/code-review' : '/plan'); showOk(i); break;
+    case 'compact': type(long ? '/code-review' : '/compact'); showOk(i); break;
     case 'model': {
       const cur = R.MODELS.indexOf(R.modelFamily(shownModel()));
       applyModel(long ? 'opus' : R.MODELS[(cur + 1) % R.MODELS.length], i);

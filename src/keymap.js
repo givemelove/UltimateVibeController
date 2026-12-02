@@ -11,7 +11,7 @@
 //   reject    Tap: Esc (deny). Hold: clear the message box.
 //   stop      Esc (stop the agent)
 //   ship      types "push"
-//   plan      Tap: /plan. Hold: /code-review.
+//   compact   Tap: /compact. Hold: /code-review.
 //   model     Tap: next model. Hold: back to opus.
 //   next      count of sessions waiting on you. Tap: jump to the longest wait.
 //   project   Tap: next recent project. Hold: all projects.
@@ -25,7 +25,7 @@ const GRID = [
   ['slot', 'slot', 'slot'],
   ['new', 'approve', 'reject'],
   ['ship', 'next', 'project'],
-  ['model', 'plan', 'page'],
+  ['model', 'compact', 'page'],
 ];
 
 // The 2 round buttons, in the order the device reports them.
@@ -59,7 +59,7 @@ function build() {
 const MAP = build();
 
 // Actions that do something different when held, so main.js knows to wait for the release.
-const HOLD_ACTIONS = new Set(['slot', 'reject', 'plan', 'model', 'project', 'page', 'voice']);
+const HOLD_ACTIONS = new Set(['slot', 'reject', 'compact', 'model', 'project', 'page', 'voice']);
 const HOLD_MS = 700;
 
 module.exports = { ...MAP, GRID, STRIP, HOLD_ACTIONS, HOLD_MS };

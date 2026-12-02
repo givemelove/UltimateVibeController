@@ -45,7 +45,7 @@ nine controls.
 | **Needs you** | Jump to whoever has waited longest; press again for the next | |
 | **Project** | Next of your 5 recent projects | Back to all projects |
 | **Model** | Cycle opus → sonnet → haiku → fable | Back to opus |
-| **Plan** | Types `/plan` | Types `/code-review` |
+| **Compact** | Types `/compact` | Types `/code-review` |
 | **Page** | Next page of 6 slots (pages appear as sessions need them) | Cycle this PC → auto → remote PCs |
 | **Voice** (round) | Press to start talking, press again to send | Send, with extra time to finish |
 | **Stop** (round) | `Esc`, halt the agent | |
