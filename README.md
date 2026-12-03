@@ -192,6 +192,8 @@ Everything lives in `%LOCALAPPDATA%\ClaudeDeck\config.json` (on macOS,
   the text first. Holding still sends.
 - **`keyTheme`** — `"dark"` draws the action, Page and Project keys on black. The Project
   key turns purple whenever a project filter is on.
+- **`rotate`** — `90`, `180` or `270` turns every key image that many degrees clockwise
+  (`270` is a quarter turn counterclockwise), for a pad mounted on its side. Keys keep their actions.
 - **`windowHours`** — how far back a session counts as current.
 
 To rearrange the keys, edit the `GRID` array at the top of

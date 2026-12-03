@@ -146,9 +146,26 @@ async function init(deck) {
 // ---------- images ----------
 // Baseline JPEG, RGB, no rotation or mirroring for the N1 family. (The sideways-mounted
 // AKP153/293 pads need 90 CCW; if images land rotated, that is the knob to turn.)
+// config.json "rotate": 90, 180 or 270 turns every key image that many degrees clockwise,
+// for a pad mounted on its side. The layout (which key does what) does not change.
+function rotate({ data, width, height }, deg) {
+  const turns = ((Math.round(Number(deg) / 90) % 4) + 4) % 4;
+  if (!turns) return { data, width, height };
+  const w2 = turns % 2 ? height : width;
+  const h2 = turns % 2 ? width : height;
+  const out = Buffer.alloc(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const [nx, ny] = turns === 1 ? [height - 1 - y, x] : turns === 2 ? [width - 1 - x, height - 1 - y] : [y, width - 1 - x];
+      data.copy(out, (ny * w2 + nx) * 4, (y * width + x) * 4, (y * width + x) * 4 + 4);
+    }
+  }
+  return { data: out, width: w2, height: h2 };
+}
+
 function encodeImage(svg, px = KEY_PX) {
   R.setKeySize(px);
-  const rgba = R.toRgba(svg);
+  const rgba = rotate(R.toRgba(svg), CONFIG.rotate || 0);
   let out = null;
   for (const q of QUALITY_STEPS) {
     out = R.encodeJpeg(rgba, q);
