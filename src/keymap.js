@@ -23,9 +23,9 @@
 const GRID = [
   ['slot', 'slot', 'slot'],
   ['slot', 'slot', 'slot'],
-  ['new', 'approve', 'reject'],
-  ['ship', 'next', 'project'],
   ['model', 'compact', 'page'],
+  ['ship', 'next', 'project'],
+  ['new', 'approve', 'reject'],
 ];
 
 // The 2 round buttons, in the order the device reports them.
