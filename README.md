@@ -194,6 +194,9 @@ Everything lives in `%LOCALAPPDATA%\ClaudeDeck\config.json` (on macOS,
   key turns purple whenever a project filter is on.
 - **`rotate`** — `90`, `180` or `270` turns every key image that many degrees clockwise
   (`270` is a quarter turn counterclockwise), for a pad mounted on its side. Keys keep their actions.
+- **`slotOrder`** — renumbers the six slot keys for a pad mounted on its side: the grid-order
+  slot numbers (1 = top-left slot key in the default orientation) in the order to fill them,
+  e.g. `[4, 5, 6, 1, 2, 3]`.
 - **`windowHours`** — how far back a session counts as current.
 
 To rearrange the keys, edit the `GRID` array at the top of
