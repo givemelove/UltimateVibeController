@@ -53,6 +53,15 @@ function build() {
       });
     });
   });
+  // config.json "slotOrder" renumbers the slot keys for a pad mounted on its side: list the
+  // grid-order slot numbers (1 = first slot key in GRID) in the order you want them filled.
+  // For example [4, 5, 6, 1, 2, 3] fills the second row of slot keys first.
+  let order = null;
+  try {
+    const cfg = JSON.parse(require('fs').readFileSync(require('path').join(require('./platform').DECK_DIR, 'config.json'), 'utf8'));
+    if (Array.isArray(cfg.slotOrder) && cfg.slotOrder.length === slotNo) order = cfg.slotOrder.map(Number);
+  } catch {}
+  if (order) for (const k of keys) if (k.slot !== null) k.slot = order.indexOf(k.slot + 1);
   return { keys, slotsPerPage: slotNo, round: ROUND, strip: STRIP, cols: GRID[0].length, rows: GRID.length };
 }
 
