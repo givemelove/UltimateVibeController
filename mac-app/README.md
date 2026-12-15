@@ -19,6 +19,7 @@ file is rewritten for the new view. Reload Layout picks up edits; a broken file 
 good layout and shows the problem in the menu.
 
 `N1Deck --preview out.png` draws the pad as you see it, without touching the pad.
+
 The plan and tickets are in the maintainer's issue tracker (spec "Native macOS menu bar app for the deck").
 
 ## Build and test
@@ -52,11 +53,7 @@ after changing those files:
 
 ```bash
 mac-app/tools/make-face-fixtures.sh
-```
-
-
-```bash
 HOME="$(mktemp -d)" node mac-app/tools/make-fixtures.js > mac-app/Tests/DeckKitTests/Fixtures/protocol.json
 ```
 
-Run it from the repo root. The empty `HOME` keeps your own `config.json` out of the fixtures.
+Run the second from the repo root. The empty `HOME` keeps your own `config.json` out of the fixtures.
