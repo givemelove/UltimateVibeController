@@ -1,6 +1,7 @@
 // N1 Deck: the menu bar app that drives the VSD N1 pad.
 import AppKit
 @preconcurrency import DeckKit
+import ServiceManagement
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -8,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
     private let problemLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private lazy var loginItem: NSMenuItem = item("Start at Login", #selector(toggleLogin), "")
     private lazy var accessLine: NSMenuItem = item("Allow Accessibility so keys reach Claude…", #selector(openAccessibility), "")
     private let orientationMenu = NSMenu()
 
@@ -71,6 +73,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Open Layout File", #selector(openLayout), ""))
         menu.addItem(item("Open Log", #selector(openLog), ""))
         menu.addItem(.separator())
+        menu.addItem(loginItem)
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit N1 Deck", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         return menu
     }
@@ -85,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         problemLine.title = layouts.problem ?? ""
         problemLine.isHidden = layouts.problem == nil
         accessLine.isHidden = KeySender.checkAccess(prompt: false)
+        loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         for i in orientationMenu.items {
             i.state = (i.representedObject as? String) == layouts.layout.orientation.rawValue ? .on : .off
         }
@@ -106,6 +111,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openLayout() { NSWorkspace.shared.open(layouts.url) }
+    /// Start at login through the system's login items. Off until turned on.
+    @objc private func toggleLogin() {
+        let service = SMAppService.mainApp
+        do {
+            if service.status == .enabled { try service.unregister(); log("start at login off") }
+            else { try service.register(); log("start at login on") }
+        } catch {
+            log("start at login: \(error.localizedDescription)")
+            let alert = NSAlert()
+            alert.messageText = "Could not change Start at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+    }
+
     @objc private func openAccessibility() {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }

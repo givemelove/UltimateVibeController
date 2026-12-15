@@ -4,8 +4,10 @@ A native macOS menu bar app that drives the VSD N1 pad, replacing the Node deck 
 The Node deck stays in the repo unchanged. The Claude Code hook (`hooks/claude-deck-hook.mjs`)
 is shared: Claude Code runs it, and both decks read the state files it writes.
 
-Status: work in progress. The app opens the pad and draws the deck's faces from the layout;
-key presses do nothing yet.
+Status: every Node deck feature that works on macOS is ported and tested without the pad
+(slots, paging, the action keys, Model, Needs you, Project, Voice, Stop, the effort knob and
+its strip screens). It still needs a check on the real pad before it replaces the Node deck.
+Remote PCs, Remote Desktop following and the Ship key are not carried over.
 
 ## Layout and orientation
 
@@ -33,6 +35,17 @@ swift test          # protocol golden tests and the rest, no pad needed
 
 `build.sh` signs with your "Apple Development" identity, so the Accessibility grant survives
 rebuilds. Set `SIGN_IDENTITY=-` for an ad-hoc signature.
+
+## Install and switch over
+
+```bash
+./install.sh
+```
+
+It builds, signs and copies the app to `~/Applications`, and prints the commands to stop the
+Node deck's LaunchAgent, start the app, and go back. Turn on **Start at Login** in the app's menu
+once it runs. Allow N1 Deck under Privacy & Security > Accessibility, or the action keys cannot
+press keys in Claude (the menu offers a shortcut to that setting while access is missing).
 
 ## One driver at a time
 
