@@ -1,0 +1,150 @@
+// Presses keys and types text in the Claude app, as the Node deck's sendkeys-mac.js did, but
+// with CGEvents under the app's own Accessibility grant instead of osascript.
+//
+// Shortcuts use SendKeys form: ^ Control, + Shift, % Option, # Command, {ENTER} named keys,
+// and the Mac-only {WAIT 450} pause. A modifier applies to the next key only.
+import AppKit
+import Foundation
+
+public enum KeyStroke: Equatable {
+    case key(code: CGKeyCode, flags: CGEventFlags)
+    case wait(TimeInterval)
+
+    public static func == (a: KeyStroke, b: KeyStroke) -> Bool {
+        switch (a, b) {
+        case let (.key(c1, f1), .key(c2, f2)): return c1 == c2 && f1.rawValue == f2.rawValue
+        case let (.wait(w1), .wait(w2)): return w1 == w2
+        default: return false
+        }
+    }
+}
+
+public enum SendKeys {
+    /// SendKeys named keys to macOS virtual key codes.
+    static let named: [String: CGKeyCode] = [
+        "ENTER": 36, "RETURN": 36, "ESC": 53, "ESCAPE": 53, "BACKSPACE": 51, "BS": 51, "DEL": 117, "DELETE": 117,
+        "TAB": 48, "UP": 126, "DOWN": 125, "LEFT": 123, "RIGHT": 124, "HOME": 115, "END": 119, "SPACE": 49,
+    ]
+    /// Characters to key codes on a US keyboard, for shortcuts like Cmd+A or Cmd+.
+    static let chars: [Character: CGKeyCode] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12,
+        "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23,
+        "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31, "u": 32, "[": 33, "i": 34,
+        "p": 35, "l": 37, "j": 38, "'": 39, "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46,
+        ".": 47, "`": 50, " ": 49,
+    ]
+    static let modifiers: [Character: CGEventFlags] = ["^": .maskControl, "+": .maskShift, "%": .maskAlternate, "#": .maskCommand]
+
+    public struct Problem: Error, CustomStringConvertible { public let description: String }
+
+    /// "#{ENTER}{WAIT 450}#{ENTER}" -> Cmd+Enter, pause 0.45 s, Cmd+Enter.
+    public static func parse(_ keys: String) throws -> [KeyStroke] {
+        var out: [KeyStroke] = []
+        var flags: CGEventFlags = []
+        var i = keys.startIndex
+        while i < keys.endIndex {
+            let c = keys[i]
+            if let m = modifiers[c] { flags.insert(m); i = keys.index(after: i); continue }
+            if c == "{", let close = keys[i...].firstIndex(of: "}") {
+                let name = String(keys[keys.index(after: i)..<close])
+                i = keys.index(after: close)
+                let parts = name.split(separator: " ")
+                if parts.count == 2, parts[0].uppercased() == "WAIT", let ms = Double(parts[1]) {
+                    out.append(.wait(ms / 1000)); flags = []; continue
+                }
+                if let code = named[name.uppercased()] {
+                    out.append(.key(code: code, flags: flags))
+                } else if name.count == 1, let code = chars[Character(name.lowercased())] {
+                    out.append(.key(code: code, flags: flags.union(name != name.lowercased() ? .maskShift : [])))
+                } else {
+                    throw Problem(description: "unknown key {\(name)} in \(keys)")
+                }
+                flags = []
+                continue
+            }
+            let lower = Character(c.lowercased())
+            guard let code = chars[lower] else { throw Problem(description: "no key for \"\(c)\" in \(keys)") }
+            out.append(.key(code: code, flags: flags.union(c != lower ? .maskShift : [])))
+            flags = []
+            i = keys.index(after: i)
+        }
+        return out
+    }
+}
+
+/// Sends keystrokes and text to the Claude app, one command at a time, in order.
+public final class KeySender {
+    public static let claudeBundleId = "com.anthropic.claudefordesktop"
+    private let queue = DispatchQueue(label: "deck.keys")
+    private let log: (String) -> Void
+
+    public init(log: @escaping (String) -> Void) { self.log = log }
+
+    /// Ask macOS for Accessibility once (shows the system prompt if it is missing).
+    @discardableResult
+    public static func checkAccess(prompt: Bool) -> Bool {
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: prompt] as CFDictionary
+        return AXIsProcessTrustedWithOptions(opts)
+    }
+
+    public func keys(_ keys: String) {
+        let strokes: [KeyStroke]
+        do { strokes = try SendKeys.parse(keys) } catch { log("\(error)"); return }
+        queue.async { [self] in
+            guard focusClaude() else { return }
+            for s in strokes {
+                switch s {
+                case .wait(let t): Thread.sleep(forTimeInterval: t)
+                case .key(let code, let flags): post(code, flags)
+                }
+            }
+        }
+    }
+
+    public func type(_ text: String, enter: Bool) {
+        queue.async { [self] in
+            guard focusClaude() else { return }
+            // Unicode events type the text whatever the keyboard layout.
+            let units = Array(text.utf16)
+            var at = 0
+            while at < units.count {
+                let chunk = Array(units[at..<min(at + 20, units.count)])
+                for down in [true, false] {
+                    guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
+                    e.flags = []
+                    e.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
+                    e.post(tap: .cghidEventTap)
+                }
+                at += chunk.count
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+            if enter {
+                Thread.sleep(forTimeInterval: 0.12)
+                post(SendKeys.named["ENTER"]!, [])
+            }
+        }
+    }
+
+    private func post(_ code: CGKeyCode, _ flags: CGEventFlags) {
+        for down in [true, false] {
+            guard let e = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else { continue }
+            e.flags = flags
+            e.post(tap: .cghidEventTap)
+        }
+        Thread.sleep(forTimeInterval: 0.01)
+    }
+
+    /// Bring Claude to the front. Claude ignores Cmd+Enter and Cmd+. for about 400 ms after
+    /// its window gains focus, so wait 0.5 s when it had to come forward, and not at all otherwise.
+    private func focusClaude() -> Bool {
+        let front = DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
+        if front == Self.claudeBundleId { return true }
+        let ok = DispatchQueue.main.sync { () -> Bool in
+            guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.claudeBundleId).first else { return false }
+            return app.activate()
+        }
+        if !ok { log("Claude is not running"); return false }
+        Thread.sleep(forTimeInterval: 0.5)
+        return true
+    }
+}

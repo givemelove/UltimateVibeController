@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem!
     private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
     private let problemLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private lazy var accessLine: NSMenuItem = item("Allow Accessibility so keys reach Claude…", #selector(openAccessibility), "")
     private let orientationMenu = NSMenu()
 
     private var config = DeckConfig.load()
@@ -33,6 +34,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = buildMenu()
         show(.starting)
         if let problem = layouts.problem { log(problem) }
+        if !KeySender.checkAccess(prompt: true) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
         claimPad()
     }
 
@@ -54,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         problemLine.isEnabled = false
         menu.addItem(statusLine)
         menu.addItem(problemLine)
+        menu.addItem(accessLine)
         menu.addItem(.separator())
         let orientation = NSMenuItem(title: "Orientation", action: nil, keyEquivalent: "")
         for o in Orientation.allCases {
@@ -81,6 +84,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         problemLine.title = layouts.problem ?? ""
         problemLine.isHidden = layouts.problem == nil
+        accessLine.isHidden = KeySender.checkAccess(prompt: false)
         for i in orientationMenu.items {
             i.state = (i.representedObject as? String) == layouts.layout.orientation.rawValue ? .on : .off
         }
@@ -102,6 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openLayout() { NSWorkspace.shared.open(layouts.url) }
+    @objc private func openAccessibility() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
     @objc private func openLog() { NSWorkspace.shared.open(DeckPaths.logFile) }
 
     private func layoutChanged() {

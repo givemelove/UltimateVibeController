@@ -25,6 +25,17 @@ public final class DeckController {
     public private(set) var page = 0
     private var flash: [Int: (ok: Bool, until: Date)] = [:]
     private let now: () -> Date
+    private var shortcuts = DeckController.macShortcuts
+
+    /// Claude's Mac shortcuts, from the Mac app's own code. Claude swallows the first Cmd+Enter
+    /// when you have not typed since the card appeared, so approve presses twice, 450 ms apart.
+    /// config.json "shortcuts" overrides any of them; a key's own "keys" in the layout wins.
+    public static let macShortcuts: [String: String] = [
+        "approve": "#{ENTER}{WAIT 450}#{ENTER}", "reject": "#.", "stop": "{ESC}", "clear": "#a{BACKSPACE}",
+        "dictate": "#d", "archive": "#%a",
+    ]
+
+    public func shortcut(_ name: String) -> String { shortcuts[name] ?? "" }
 
     public init(keyMap: KeyMap, config: DeckConfig, store: SessionStore, profile: DeviceProfile = .n1,
                 now: @escaping () -> Date = Date.init) {
@@ -33,11 +44,15 @@ public final class DeckController {
         self.store = store
         self.now = now
         faces = Faces(dark: config.string("keyTheme") == "dark")
+        apply(config: config)
     }
 
     public func setKeyMap(_ map: KeyMap) { keyMap = map }
 
-    public func apply(config: DeckConfig) { faces = Faces(dark: config.string("keyTheme") == "dark") }
+    public func apply(config: DeckConfig) {
+        faces = Faces(dark: config.string("keyTheme") == "dark")
+        shortcuts = Self.macShortcuts.merging(config.raw["shortcuts"] as? [String: String] ?? [:]) { $1 }
+    }
 
     // MARK: pages
 
@@ -129,6 +144,16 @@ public final class DeckController {
             ok(index)
         case .page:
             page = (page + 1) % pageCount
+        case .approve:
+            out.append(.keys(k.keys ?? shortcut("approve"))); ok(index)
+        case .reject:
+            out.append(.keys(long ? shortcut("clear") : k.keys ?? shortcut("reject"))); ok(index)
+        case .stop:
+            out.append(.keys(k.keys ?? shortcut("stop"))); ok(index)
+        case .archive:
+            out.append(.keys(k.keys ?? shortcut("archive"))); ok(index)
+        case .compact:
+            out.append(.type(long ? "/code-review" : "/compact", enter: true)); ok(index)
         default:
             break
         }

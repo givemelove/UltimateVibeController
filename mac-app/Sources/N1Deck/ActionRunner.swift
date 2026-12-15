@@ -6,8 +6,12 @@ import DeckKit
 final class ActionRunner {
     static let claudeBundleId = "com.anthropic.claudefordesktop"
     private let log: (String) -> Void
+    private let sender: KeySender
 
-    init(log: @escaping (String) -> Void) { self.log = log }
+    init(log: @escaping (String) -> Void) {
+        self.log = log
+        sender = KeySender(log: log)
+    }
 
     func run(_ actions: [DeckAction]) {
         for a in actions {
@@ -17,8 +21,10 @@ final class ActionRunner {
                 NSWorkspace.shared.open(url)
                 // The link switches the session; then Claude comes forward, as the Node deck did.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { Self.activateClaude() }
-            case .keys, .type:
-                log("not handled yet: \(a)")
+            case .keys(let k):
+                sender.keys(k)
+            case .type(let text, let enter):
+                sender.type(text, enter: enter)
             }
         }
     }
