@@ -134,9 +134,9 @@ const SHORTCUTS = process.platform === 'darwin'
   // From the Mac app's own code (Claude.app 7.37): Cmd+Enter allows once, Cmd+. denies, Cmd+D
   // toggles dictation. Claude swallows the first Cmd+Enter when you have not typed in it since
   // the card appeared, so approve presses twice, 450 ms apart. Cmd+Enter does nothing while
-  // the message box holds a draft.
-  ? { approve: '#{ENTER}{WAIT 450}#{ENTER}', reject: '#.', stop: '{ESC}', clear: '#a{BACKSPACE}', dictate: '#d' }
-  : { approve: '^{ENTER}', reject: '{ESC}', stop: '{ESC}', clear: '^a{BACKSPACE}', dictate: '^d' };
+  // the message box holds a draft. Cmd+Option+A (Ctrl+Alt+A) archives the open Code session.
+  ? { approve: '#{ENTER}{WAIT 450}#{ENTER}', reject: '#.', stop: '{ESC}', clear: '#a{BACKSPACE}', dictate: '#d', archive: '#%a' }
+  : { approve: '^{ENTER}', reject: '{ESC}', stop: '{ESC}', clear: '^a{BACKSPACE}', dictate: '^d', archive: '^%a' };
 const shortcut = name => ({ ...SHORTCUTS, ...(loadConfig().shortcuts || {}) })[name];
 const openUrl = url => exec({ op: 'open', url });
 const keys = k => exec({ op: 'keys', keys: k });
@@ -194,6 +194,7 @@ function faceFor(k) {
     case 'approve': return R.commandFace('approve', 'Approve');
     case 'reject': return R.commandFace('reject', 'Reject');
     case 'ship': return R.commandFace('ship', 'Ship');
+    case 'archive': return R.commandFace('archive', 'Archive');
     case 'compact': return R.commandFace('compact', 'Compact');
     case 'voice': return R.commandFace('voice', 'Voice');
     case 'stop': return R.commandFace('stop', 'Stop');
@@ -378,6 +379,7 @@ function onPress(k, heldMs) {
       break;
     }
     case 'ship': type('push'); showOk(i); break;
+    case 'archive': keys(shortcut('archive')); showOk(i); break;
     case 'compact': type(long ? '/code-review' : '/compact'); showOk(i); break;
     case 'model': {
       const cur = R.MODELS.indexOf(R.modelFamily(shownModel()));

@@ -41,7 +41,7 @@ nine controls.
 | **New** | New session in the current project's folder | |
 | **Approve** | `Ctrl+Enter`, approve the open card | |
 | **Reject** | `Esc`, deny it | Clear the message box |
-| **Ship** | Types `push` | |
+| **Archive** | `Ctrl+Alt+A`, archive the open session | |
 | **Needs you** | Jump to whoever has waited longest; press again for the next | |
 | **Project** | Next of your 5 recent projects | Back to all projects |
 | **Model** | Cycle opus → sonnet → haiku → fable | Back to opus |
@@ -142,10 +142,11 @@ The Mac app does not answer to the Windows shortcuts. The deck sends these inste
 | Stop | `Esc` | |
 | Voice | `Cmd+D` | |
 | Reject (hold) | `Cmd+A`, `Backspace` | |
+| Archive | `Cmd+Option+A` | The app's own Archive shortcut; change it in Claude's Settings > Keyboard shortcuts and here together |
 
 To change any of them, on either OS, put a `"shortcuts"` object in `config.json`, for example
-`{ "shortcuts": { "reject": "#." } }`. The names are `approve`, `reject`, `stop`, `clear` and
-`dictate`. The values are SendKeys strings: `^` Ctrl, `+` Shift, `%` Option, `#` Cmd, plus
+`{ "shortcuts": { "reject": "#." } }`. The names are `approve`, `reject`, `stop`, `clear`,
+`dictate` and `archive`. The values are SendKeys strings: `^` Ctrl, `+` Shift, `%` Option, `#` Cmd, plus
 `{WAIT 450}` for a pause. `node tools/try-key.js '#.'` sends one shortcut to Claude after a
 3 s countdown, to test it.
 

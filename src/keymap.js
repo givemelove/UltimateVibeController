@@ -11,6 +11,7 @@
 //   reject    Tap: Esc (deny). Hold: clear the message box.
 //   stop      Esc (stop the agent)
 //   ship      types "push"
+//   archive   Cmd+Option+A (archive the open Code session)
 //   compact   Tap: /compact. Hold: /code-review.
 //   model     Tap: next model. Hold: back to opus.
 //   next      count of sessions waiting on you. Tap: jump to the longest wait.
@@ -24,7 +25,7 @@ const GRID = [
   ['slot', 'slot', 'slot'],
   ['slot', 'slot', 'slot'],
   ['model', 'compact', 'page'],
-  ['ship', 'next', 'project'],
+  ['archive', 'next', 'project'],
   ['new', 'approve', 'reject'],
 ];
 
