@@ -11,6 +11,8 @@ public enum DeckAction: Equatable {
     case keys(String)
     /// Bring Claude forward and type text, then Enter if asked.
     case type(String, enter: Bool)
+    /// Wait before the next action (seconds).
+    case pause(Double)
 }
 
 public final class DeckController {
@@ -239,7 +241,8 @@ public final class DeckController {
             listening = false
             guard long || voice.tapSends else { return [.keys(dictate)] }
             let wait = long ? voice.holdSendMs : voice.sendMs
-            return [.keys(dictate), .keys("{WAIT \(Int(wait))}{ENTER}")]
+            // Wait for the transcript to land, then bring Claude forward and press Enter.
+            return [.keys(dictate), .pause(wait / 1000), .keys("{ENTER}")]
         case .effort:
             if effortPick != nil { return applyEffort(i) }
             done()

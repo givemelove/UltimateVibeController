@@ -103,7 +103,7 @@ final class VoiceAndKnobTests: XCTestCase {
         XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d")])
         XCTAssertTrue(f.deck.listening)
         XCTAssertTrue(f.deck.face(forStrip: 0).contains("LISTENING"))
-        XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d"), .keys("{WAIT 1000}{ENTER}")])
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d"), .pause(1.0), .keys("{ENTER}")])
         XCTAssertFalse(f.deck.listening)
         XCTAssertTrue(f.deck.face(forStrip: 0).contains(">VOICE<"))
     }
@@ -113,7 +113,7 @@ final class VoiceAndKnobTests: XCTestCase {
         _ = f.deck.press(round: 0, heldMs: 100)
         XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d")])
         _ = f.deck.press(round: 0, heldMs: 100)
-        XCTAssertEqual(f.deck.press(round: 0, heldMs: 900), [.keys("#d"), .keys("{WAIT 2300}{ENTER}")])
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 900), [.keys("#d"), .pause(2.3), .keys("{ENTER}")])
     }
 
     func testStopOrRejectCancelsDictation() {

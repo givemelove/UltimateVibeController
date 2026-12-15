@@ -42,8 +42,9 @@ rebuilds. Set `SIGN_IDENTITY=-` for an ad-hoc signature.
 ./install.sh
 ```
 
-It builds, signs and copies the app to `~/Applications`, and prints the commands to stop the
-Node deck's LaunchAgent, start the app, and go back. Turn on **Start at Login** in the app's menu
+It builds, signs and copies the app to `~/Applications`, and prints the switch-over steps:
+the repo's own `./install.sh --uninstall` stops the Node deck and removes its login item (a plain
+`launchctl bootout` would bring it back at the next login), and `./install.sh` puts it back. Turn on **Start at Login** in the app's menu
 once it runs. Allow N1 Deck under Privacy & Security > Accessibility, or the action keys cannot
 press keys in Claude (the menu offers a shortcut to that setting while access is missing).
 

@@ -33,11 +33,9 @@ public final class HIDPad {
     public func start() {
         guard manager == nil else { return }
         let m = IOHIDManagerCreate(kCFAllocatorDefault, IOOptionBits(kIOHIDOptionsTypeNone))
-        let match: [String: Any] = [
-            kIOHIDVendorIDKey: profile.vendorId,
-            kIOHIDProductIDKey: profile.productId,
-            kIOHIDPrimaryUsagePageKey: profile.usagePage,
-        ]
+        // Match the pad, then keep only its vendor collection in attach(): the first match is
+        // often the fake keyboard on another interface.
+        let match: [String: Any] = [kIOHIDVendorIDKey: profile.vendorId, kIOHIDProductIDKey: profile.productId]
         IOHIDManagerSetDeviceMatching(m, match as CFDictionary)
         let ctx = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(m, { ctx, _, _, dev in
@@ -65,6 +63,8 @@ public final class HIDPad {
 
     private func attach(_ dev: IOHIDDevice) {
         guard device == nil else { return }
+        let page = (IOHIDDeviceGetProperty(dev, kIOHIDPrimaryUsagePageKey as CFString) as? NSNumber)?.intValue ?? 0
+        guard page == profile.usagePage || page >= 0xFF00 else { return }
         let rc = IOHIDDeviceOpen(dev, IOOptionBits(kIOHIDOptionsTypeSeizeDevice))
         guard rc == kIOReturnSuccess else {
             let why = rc == kIOReturnNotPermitted
@@ -87,7 +87,7 @@ public final class HIDPad {
         writer = w
         let conn = PadConnection(profile: profile, writer: w, log: log)
         connection = conn
-        log("opened the pad (\(String(format: "%04x:%04x", profile.vendorId, profile.productId)), usage page \(String(format: "0x%04x", profile.usagePage)))")
+        log("opened the pad (\(String(format: "%04x:%04x", profile.vendorId, profile.productId)), usage page \(String(format: "0x%04x", page)))")
         onStatus?(.connected)
         onConnect?(conn)
     }

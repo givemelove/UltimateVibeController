@@ -25,6 +25,8 @@ final class ActionRunner {
                 sender.keys(k)
             case .type(let text, let enter):
                 sender.type(text, enter: enter)
+            case .pause(let seconds):
+                sender.pause(seconds)
             }
         }
     }

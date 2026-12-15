@@ -95,31 +95,38 @@ public final class KeySender {
             for s in strokes {
                 switch s {
                 case .wait(let t): Thread.sleep(forTimeInterval: t)
-                case .key(let code, let flags): post(code, flags)
+                case .key(let code, let flags):
+                    // Never press keys in another app: Cmd+A then Backspace would clear its text.
+                    guard claudeInFront() else { log("Claude lost focus; stopped sending \(keys)"); return }
+                    post(code, flags)
                 }
             }
         }
     }
 
+    /// Wait before the next command, without holding Claude in front meanwhile.
+    public func pause(_ seconds: TimeInterval) {
+        queue.async { Thread.sleep(forTimeInterval: seconds) }
+    }
+
     public func type(_ text: String, enter: Bool) {
         queue.async { [self] in
             guard focusClaude() else { return }
-            // Unicode events type the text whatever the keyboard layout.
-            let units = Array(text.utf16)
-            var at = 0
-            while at < units.count {
-                let chunk = Array(units[at..<min(at + 20, units.count)])
+            // Unicode events type the text whatever the keyboard layout, one character each.
+            for ch in text {
+                guard claudeInFront() else { log("Claude lost focus; stopped typing"); return }
+                let chunk = Array(String(ch).utf16)
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
                     e.flags = []
                     e.keyboardSetUnicodeString(stringLength: chunk.count, unicodeString: chunk)
                     e.post(tap: .cghidEventTap)
                 }
-                at += chunk.count
-                Thread.sleep(forTimeInterval: 0.01)
+                Thread.sleep(forTimeInterval: 0.005)
             }
             if enter {
                 Thread.sleep(forTimeInterval: 0.12)
+                guard claudeInFront() else { log("Claude lost focus; did not press Enter"); return }
                 post(SendKeys.named["ENTER"]!, [])
             }
         }
@@ -137,14 +144,20 @@ public final class KeySender {
     /// Bring Claude to the front. Claude ignores Cmd+Enter and Cmd+. for about 400 ms after
     /// its window gains focus, so wait 0.5 s when it had to come forward, and not at all otherwise.
     private func focusClaude() -> Bool {
-        let front = DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.bundleIdentifier }
-        if front == Self.claudeBundleId { return true }
+        if claudeInFront() { return true }
         let ok = DispatchQueue.main.sync { () -> Bool in
             guard let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.claudeBundleId).first else { return false }
             return app.activate()
         }
         if !ok { log("Claude is not running"); return false }
+        // activate() only asks; wait until Claude really is in front, then for its focus delay.
+        for _ in 0..<20 where !claudeInFront() { Thread.sleep(forTimeInterval: 0.05) }
+        guard claudeInFront() else { log("Claude did not come to the front; sent nothing"); return false }
         Thread.sleep(forTimeInterval: 0.5)
         return true
+    }
+
+    private func claudeInFront() -> Bool {
+        DispatchQueue.main.sync { NSWorkspace.shared.frontmostApplication?.bundleIdentifier } == Self.claudeBundleId
     }
 }
