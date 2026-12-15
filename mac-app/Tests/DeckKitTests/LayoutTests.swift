@@ -112,7 +112,7 @@ final class PadPainterTests: XCTestCase {
         let rec = Recorder()
         let conn = PadConnection(profile: .n1, writer: rec)
         let map = try Layout.default(config: DeckConfig(raw: ["rotate": 270])).keyMap()
-        let deck = DeckController(keyMap: map, config: DeckConfig(raw: ["keyTheme": "dark"]))
+        let deck = DeckController(keyMap: map, config: DeckConfig(raw: ["keyTheme": "dark"]), store: SessionStore(cfg: SessionConfig(), file: nil))
         let painter = PadPainter()
         XCTAssertEqual(painter.paint(deck, on: conn), 15 + 3)
         XCTAssertEqual(painter.paint(deck, on: conn), 0)
@@ -124,7 +124,7 @@ final class PadPainterTests: XCTestCase {
 
     func testKeysShowTheirActions() throws {
         let map = try Layout.default(config: DeckConfig(raw: ["rotate": 270])).keyMap()
-        let deck = DeckController(keyMap: map, config: DeckConfig(raw: ["keyTheme": "dark"]))
+        let deck = DeckController(keyMap: map, config: DeckConfig(raw: ["keyTheme": "dark"]), store: SessionStore(cfg: SessionConfig(), file: nil))
         let approve = map.keys.first { $0.action == .approve }!.index
         XCTAssertEqual(deck.face(forKey: approve), Faces(dark: true).command("approve", label: "Approve", size: 96))
         XCTAssertTrue(deck.face(forStrip: 2).contains("EFFORT"))

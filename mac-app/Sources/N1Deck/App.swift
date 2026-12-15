@@ -1,6 +1,6 @@
 // N1 Deck: the menu bar app that drives the VSD N1 pad.
 import AppKit
-import DeckKit
+@preconcurrency import DeckKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
@@ -13,12 +13,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var config = DeckConfig.load()
     private lazy var profile = DeviceProfile.n1(config: config)
     private lazy var layouts = LayoutStore(config: config, profile: profile)
-    private lazy var deck = DeckController(keyMap: layouts.keyMap, config: config, profile: profile)
+    private lazy var sessions = SessionStore(cfg: SessionConfig(config)) { [log] in log($0) }
+    private let source = SessionSource()
+    private lazy var deck = DeckController(keyMap: layouts.keyMap, config: config, store: sessions, profile: profile)
     private lazy var painter = PadPainter { [log] in log($0) }
+    private lazy var runner = ActionRunner { [log] in log($0) }
 
     private var pad: HIDPad?
     private var lockTimer: Timer?
     private var clock: Timer?
+    private var refreshTimer: Timer?
+    private var refreshing = false
+    private let refreshQueue = DispatchQueue(label: "deck.refresh", qos: .utility)
+    private var downAt: [String: Date] = [:]
 
     func applicationDidFinishLaunching(_ note: Notification) {
         log("starting, app \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
@@ -33,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         log("shutting down")
         lockTimer?.invalidate()
         clock?.invalidate()
+        refreshTimer?.invalidate()
         pad?.stop()
         DriverLock.release()
     }
@@ -88,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func reloadLayout() {
         config = DeckConfig.load()
         deck.apply(config: config)
+        sessions.setConfig(SessionConfig(config))
         if layouts.reload() { log("layout reloaded") } else { log(layouts.problem ?? "layout problem") }
         layoutChanged()
     }
@@ -130,13 +139,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         pad.onConnect = { [weak self] conn in self?.ready(conn) }
-        pad.onEvents = { [log] events in events.forEach { log("input \($0)") } }
+        pad.onEvents = { [weak self] events in self?.handle(events) }
         self.pad = pad
         pad.start()
+        // Animation (working dots, blinking picks) and the session list.
         clock = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.deck.tick += 1
                 self?.paint()
+            }
+        }
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refresh() }
+        }
+        refresh()
+    }
+
+    /// Read the session files off the main thread, then update the board.
+    private func refresh() {
+        guard !refreshing else { return }
+        refreshing = true
+        let cfg = sessions.cfg
+        refreshQueue.async { [source] in
+            let snap = source.snapshot(cfg)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.sessions.apply(snap)
+                    self.refreshing = false
+                    self.paint()
+                }
+            }
+        }
+    }
+
+    // MARK: input
+
+    private func handle(_ events: [PadProtocol.Event]) {
+        for e in events {
+            switch e {
+            case .key(let i, true): downAt["key:\(i)"] = Date()
+            case .key(let i, false):
+                let held = Date().timeIntervalSince(downAt.removeValue(forKey: "key:\(i)") ?? Date()) * 1000
+                guard i < deck.keyMap.keys.count else { log("press on unmapped key \(i)"); continue }
+                let k = deck.keyMap.keys[i]
+                log("press key \(i + 1) -> \(k.action.rawValue)\(k.slot.map { " #\($0 + 1)" } ?? "")\(held > DeckController.holdMs ? " HOLD" : "") \(Int(held))ms")
+                runner.run(deck.press(key: i, heldMs: held))
+                paint()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
+            default:
+                log("input \(e)")
             }
         }
     }
