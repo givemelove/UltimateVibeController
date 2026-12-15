@@ -159,6 +159,29 @@ final class VoiceAndKnobTests: XCTestCase {
         XCTAssertNil(f.deck.effortPick, "dropped after 15 s")
     }
 
+    /// The app's record keeps the starting effort, so the deck must remember what it sent.
+    func testSentEffortStaysOnTheStripUntilTheRecordChanges() {
+        let f = DeckFixture()
+        var r = SessionRecord()
+        r.id = "local_r"; r.effort = "high"; r.lastActivityAt = f.nowMs; r.lastFocusedAt = f.nowMs
+        f.store.apply(Snapshot(now: f.nowMs, records: [r], hooks: []))
+        f.deck.turn(-1)
+        XCTAssertEqual(f.deck.pressKnob(), [.type("/effort medium", enter: true)])
+        f.store.apply(Snapshot(now: f.nowMs, records: [r], hooks: []))
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(">medium<"), "stays on what was sent")
+        f.deck.turn(-1)
+        XCTAssertEqual(f.deck.effortPick, "low", "the next turn starts from the sent level")
+        _ = f.deck.pressKnob()
+        // Another session: its own level.
+        var other = r; other.id = "local_o"; other.lastFocusedAt = f.nowMs + 1
+        f.store.apply(Snapshot(now: f.nowMs, records: [r, other], hooks: []))
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(">high<"))
+        // Back to the first, whose record now says max: the record wins.
+        r.effort = "max"; r.lastFocusedAt = f.nowMs + 2
+        f.store.apply(Snapshot(now: f.nowMs, records: [r, other], hooks: []))
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(">max<"))
+    }
+
     func testEffortStartsFromTheOpenSession() {
         let f = DeckFixture()
         var r = SessionRecord()

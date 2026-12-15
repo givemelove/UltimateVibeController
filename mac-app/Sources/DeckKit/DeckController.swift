@@ -254,7 +254,15 @@ public final class DeckController {
 
     // MARK: the knob
 
-    public var currentEffort: String { (store.focused?.effort).flatMap { $0.isEmpty ? nil : $0 } ?? "high" }
+    /// The level the open session is at. The Claude app's record keeps the effort the session
+    /// started with and does not follow /effort, so a level the deck sent is remembered per
+    /// session until the record itself changes.
+    public var currentEffort: String {
+        guard let f = store.focused else { return "high" }
+        if let sent = sentEffort[f.id], sent.recordEffort == f.effort { return sent.level }
+        return f.effort.isEmpty ? "high" : f.effort
+    }
+    private var sentEffort: [String: (level: String, recordEffort: String)] = [:]
 
     /// One detent of the knob: pick the next effort level, sent after a pause.
     public func turn(_ delta: Int) {
@@ -270,6 +278,7 @@ public final class DeckController {
     func applyEffort(_ i: Int?) -> [DeckAction] {
         let level = effortPick ?? currentEffort
         effortPick = nil
+        if let f = store.focused { sentEffort[f.id] = (level, f.effort) }
         if let i { ok(i) }
         return [.type("/effort \(level)", enter: true)]
     }

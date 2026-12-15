@@ -24,6 +24,7 @@ final class ActionRunner {
             case .keys(let k):
                 sender.keys(k)
             case .type(let text, let enter):
+                log("type \(text)\(enter ? " + Enter" : "")")
                 sender.type(text, enter: enter)
             case .pause(let seconds):
                 sender.pause(seconds)
