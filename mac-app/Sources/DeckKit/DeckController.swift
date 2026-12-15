@@ -26,6 +26,11 @@ public final class DeckController {
     private var flash: [Int: (ok: Bool, until: Date)] = [:]
     private let now: () -> Date
     private var shortcuts = DeckController.macShortcuts
+    /// The model just asked for, shown until the session's record catches up (8 s at most).
+    private var modelPick: String?
+    private var modelPickAt = Date.distantPast
+    /// The session Needs you opened last, so the next press moves on.
+    private var lastNeedsKey: String?
 
     /// Claude's Mac shortcuts, from the Mac app's own code. Claude swallows the first Cmd+Enter
     /// when you have not typed since the card appeared, so approve presses twice, 450 ms apart.
@@ -101,11 +106,21 @@ public final class DeckController {
         case .compact: return faces.command("compact", label: "Compact", size: px)
         case .voice: return faces.command("voice", label: "Voice", size: px)
         case .stop: return faces.command("stop", label: "Stop", size: px)
-        case .model: return faces.model("", pending: false, size: px)
+        case .model:
+            let shown = shownModel()
+            return faces.model(shown, pending: modelPick != nil, size: px)
         case .effort: return faces.effort("high", pending: false, tick: tick, size: px)
-        case .next: return faces.command("next", label: "All clear", size: px)
+        case .next:
+            let list = store.needsMe()
+            guard !list.isEmpty else { return faces.command("next", label: "All clear", size: px) }
+            let err = list.contains { $0.state == .error }
+            return faces.command("next", label: "Needs you", accent: Faces.colors[err ? "error" : "input"], badge: String(list.count), size: px)
         case .page: return faces.page(page, pages: pageCount, overflow: store.overflow, perPage: perPage, size: px)
-        case .project: return faces.project("", index: 0, total: 0, needsHere: 0, needsElsewhere: 0, size: px)
+        case .project:
+            let name = store.projectName
+            let i = name.isEmpty ? -1 : (store.projects.firstIndex { $0.name.lowercased() == name.lowercased() } ?? -1)
+            return faces.project(name, index: max(0, i), total: store.projects.count,
+                                 needsHere: store.needsMe().count, needsElsewhere: store.needsMe(inProject: false).count, size: px)
         case .blank: return faces.blank(size: px)
         }
     }
@@ -121,6 +136,17 @@ public final class DeckController {
         case .blank: return faces.blank(size: px)
         default: return faces.strip(keyMap.strip[i].rawValue, size: px)
         }
+    }
+
+    /// The open session's model, from its own record. A pick made on the deck wins briefly,
+    /// so the key reacts the moment you press it.
+    public var sessionModel: String { store.focused?.model ?? "" }
+
+    func shownModel() -> String {
+        if let pick = modelPick {
+            if Faces.modelFamily(sessionModel) == pick || now().timeIntervalSince(modelPickAt) > 8 { modelPick = nil } else { return pick }
+        }
+        return sessionModel
     }
 
     // MARK: presses
@@ -154,6 +180,24 @@ public final class DeckController {
             out.append(.keys(k.keys ?? shortcut("archive"))); ok(index)
         case .compact:
             out.append(.type(long ? "/code-review" : "/compact", enter: true)); ok(index)
+        case .model:
+            let cur = Faces.models.firstIndex(of: Faces.modelFamily(shownModel())) ?? -1
+            let next = long ? "opus" : Faces.models[(cur + 1) % Faces.models.count]
+            modelPick = next
+            modelPickAt = now()
+            out.append(.type("/model \(next)", enter: true)); ok(index)
+        case .next:
+            // Each press goes to the next waiting session after the one it opened last,
+            // longest wait first, wrapping round.
+            let list = store.needsMe()
+            guard !list.isEmpty else { ok(index); break }
+            let at = list.firstIndex { $0.key == lastNeedsKey } ?? -1
+            let s = list[(at + 1) % list.count]
+            lastNeedsKey = s.key
+            out += jump(s, index)
+        case .project:
+            if long { store.clearProject() } else { store.cycleProject() }
+            page = 0
         default:
             break
         }
