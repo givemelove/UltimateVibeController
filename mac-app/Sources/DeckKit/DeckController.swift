@@ -31,6 +31,13 @@ public final class DeckController {
     private var modelPickAt = Date.distantPast
     /// The session Needs you opened last, so the next press moves on.
     private var lastNeedsKey: String?
+    /// Is dictation running? Claude does not say, so the deck keeps track.
+    public private(set) var listening = false
+    /// An effort level picked with the knob and not sent yet.
+    public private(set) var effortPick: String?
+    private var effortPickAt = Date.distantPast
+    private var voice = (tapSends: true, sendMs: 1000.0, holdSendMs: 2500.0)
+    private var effortApplyMs = 2000.0
 
     /// Claude's Mac shortcuts, from the Mac app's own code. Claude swallows the first Cmd+Enter
     /// when you have not typed since the card appeared, so approve presses twice, 450 ms apart.
@@ -57,6 +64,11 @@ public final class DeckController {
     public func apply(config: DeckConfig) {
         faces = Faces(dark: config.string("keyTheme") == "dark")
         shortcuts = Self.macShortcuts.merging(config.raw["shortcuts"] as? [String: String] ?? [:]) { $1 }
+        func num(_ k: String) -> Double? { (config.raw[k] as? NSNumber).map(\.doubleValue) }
+        let sendMs = num("voiceSendMs") ?? 1000
+        // "voiceTapSends": false makes a tap only stop dictation, leaving the text to review.
+        voice = ((config.raw["voiceTapSends"] as? Bool) != false, sendMs, num("voiceHoldSendMs") ?? sendMs + 1500)
+        effortApplyMs = num("effortApplyMs") ?? 2000
     }
 
     // MARK: pages
@@ -109,7 +121,7 @@ public final class DeckController {
         case .model:
             let shown = shownModel()
             return faces.model(shown, pending: modelPick != nil, size: px)
-        case .effort: return faces.effort("high", pending: false, tick: tick, size: px)
+        case .effort: return faces.effort(effortPick ?? currentEffort, pending: effortPick != nil, tick: tick, size: px)
         case .next:
             let list = store.needsMe()
             guard !list.isEmpty else { return faces.command("next", label: "All clear", size: px) }
@@ -130,8 +142,8 @@ public final class DeckController {
         let px = profile.stripPx
         guard i < keyMap.strip.count else { return faces.blank(size: px) }
         switch keyMap.strip[i] {
-        case .effort: return faces.strip("effort", level: "high", size: px)
-        case .voice: return faces.strip("voice", listening: false, tick: tick, size: px)
+        case .effort: return faces.strip("effort", level: effortPick ?? currentEffort, pending: effortPick != nil, size: px)
+        case .voice: return faces.strip("voice", listening: listening, tick: tick, size: px)
         case .stop: return faces.strip("stop", size: px)
         case .blank: return faces.blank(size: px)
         default: return faces.strip(keyMap.strip[i].rawValue, size: px)
@@ -172,10 +184,8 @@ public final class DeckController {
             page = (page + 1) % pageCount
         case .approve:
             out.append(.keys(k.keys ?? shortcut("approve"))); ok(index)
-        case .reject:
-            out.append(.keys(long ? shortcut("clear") : k.keys ?? shortcut("reject"))); ok(index)
-        case .stop:
-            out.append(.keys(k.keys ?? shortcut("stop"))); ok(index)
+        case .reject, .stop, .voice, .effort:
+            out += control(k.action, keys: k.keys, long: long, flashIndex: index)
         case .archive:
             out.append(.keys(k.keys ?? shortcut("archive"))); ok(index)
         case .compact:
@@ -202,6 +212,72 @@ public final class DeckController {
             break
         }
         return out
+    }
+
+    /// A round button was released after being held for heldMs.
+    public func press(round index: Int, heldMs: Double) -> [DeckAction] {
+        guard index < keyMap.round.count else { return [] }
+        return control(keyMap.round[index], keys: nil, long: heldMs > Self.holdMs, flashIndex: nil)
+    }
+
+    /// Keys that can sit on the grid or on a round button.
+    func control(_ action: Action, keys: String?, long: Bool, flashIndex i: Int?) -> [DeckAction] {
+        let done = { if let i { self.ok(i) } }
+        switch action {
+        case .reject, .stop:
+            // While dictating, both cancel dictation instead (Esc cancels it in Claude).
+            if listening { listening = false; done(); return [.keys("{ESC}")] }
+            done()
+            if action == .stop { return [.keys(keys ?? shortcut("stop"))] }
+            return [.keys(long ? shortcut("clear") : keys ?? shortcut("reject"))]
+        case .voice:
+            // Press once to start talking. Press again to send, or hold to send with more time
+            // for a long prompt's text to land.
+            done()
+            let dictate = keys ?? shortcut("dictate")
+            if !listening { listening = true; return [.keys(dictate)] }
+            listening = false
+            guard long || voice.tapSends else { return [.keys(dictate)] }
+            let wait = long ? voice.holdSendMs : voice.sendMs
+            return [.keys(dictate), .keys("{WAIT \(Int(wait))}{ENTER}")]
+        case .effort:
+            if effortPick != nil { return applyEffort(i) }
+            done()
+            return []
+        default:
+            return []
+        }
+    }
+
+    // MARK: the knob
+
+    public var currentEffort: String { (store.focused?.effort).flatMap { $0.isEmpty ? nil : $0 } ?? "high" }
+
+    /// One detent of the knob: pick the next effort level, sent after a pause.
+    public func turn(_ delta: Int) {
+        let cur = Faces.efforts.firstIndex(of: effortPick ?? currentEffort) ?? 2
+        let next = max(0, min(Faces.efforts.count - 1, cur + delta.signum()))
+        effortPick = Faces.efforts[next] == currentEffort ? nil : Faces.efforts[next]
+        effortPickAt = now()
+    }
+
+    /// Knob pressed: send the pick now.
+    public func pressKnob() -> [DeckAction] { effortPick == nil ? [] : applyEffort(nil) }
+
+    func applyEffort(_ i: Int?) -> [DeckAction] {
+        let level = effortPick ?? currentEffort
+        effortPick = nil
+        if let i { ok(i) }
+        return [.type("/effort \(level)", enter: true)]
+    }
+
+    /// Called on the app's clock: sends a knob pick after effortApplyMs, drops it after 15 s.
+    public func due() -> [DeckAction] {
+        guard effortPick != nil else { return [] }
+        let age = now().timeIntervalSince(effortPickAt) * 1000
+        if effortApplyMs > 0 && age >= effortApplyMs { return applyEffort(nil) }
+        if age > 15_000 { effortPick = nil }
+        return []
     }
 
     /// Open a session in the Claude app.

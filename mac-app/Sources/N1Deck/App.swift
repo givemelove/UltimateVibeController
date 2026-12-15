@@ -152,8 +152,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Animation (working dots, blinking picks) and the session list.
         clock = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.deck.tick += 1
-                self?.paint()
+                guard let self else { return }
+                self.deck.tick += 1
+                self.runner.run(self.deck.due())
+                self.paint()
             }
         }
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
@@ -193,8 +195,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 runner.run(deck.press(key: i, heldMs: held))
                 paint()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
+            case .round(let i, true): downAt["round:\(i)"] = Date()
+            case .round(let i, false):
+                let held = Date().timeIntervalSince(downAt.removeValue(forKey: "round:\(i)") ?? Date()) * 1000
+                log("press round \(i + 1)\(held > DeckController.holdMs ? " HOLD" : "") \(Int(held))ms")
+                runner.run(deck.press(round: i, heldMs: held))
+                paint()
+            case .knob(let delta):
+                deck.turn(delta)
+                paint()
+            case .knobPress(true):
+                runner.run(deck.pressKnob())
+                paint()
             default:
-                log("input \(e)")
+                break
             }
         }
     }

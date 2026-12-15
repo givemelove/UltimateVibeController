@@ -95,3 +95,77 @@ final class SessionKeyTests: XCTestCase {
         XCTAssertEqual(f.deck.page, 0)
     }
 }
+
+final class VoiceAndKnobTests: XCTestCase {
+    // The default layout: round 0 is Voice, round 1 is Stop; strip 0 voice, 1 stop, 2 effort.
+    func testVoiceTapStartsThenSends() {
+        let f = DeckFixture()
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d")])
+        XCTAssertTrue(f.deck.listening)
+        XCTAssertTrue(f.deck.face(forStrip: 0).contains("LISTENING"))
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d"), .keys("{WAIT 1000}{ENTER}")])
+        XCTAssertFalse(f.deck.listening)
+        XCTAssertTrue(f.deck.face(forStrip: 0).contains(">VOICE<"))
+    }
+
+    func testVoiceTapSendsFalseLeavesTheTextAndHoldSends() {
+        let f = DeckFixture(config: ["voiceTapSends": false, "voiceSendMs": 800])
+        _ = f.deck.press(round: 0, heldMs: 100)
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 100), [.keys("#d")])
+        _ = f.deck.press(round: 0, heldMs: 100)
+        XCTAssertEqual(f.deck.press(round: 0, heldMs: 900), [.keys("#d"), .keys("{WAIT 2300}{ENTER}")])
+    }
+
+    func testStopOrRejectCancelsDictation() {
+        let f = DeckFixture()
+        _ = f.deck.press(round: 0, heldMs: 100)
+        XCTAssertEqual(f.deck.press(round: 1, heldMs: 100), [.keys("{ESC}")])
+        XCTAssertFalse(f.deck.listening)
+        XCTAssertEqual(f.deck.press(round: 1, heldMs: 100), [.keys("{ESC}")], "Stop when not dictating")
+        _ = f.deck.press(round: 0, heldMs: 100)
+        XCTAssertEqual(f.tap(f.key(.reject)), [.keys("{ESC}")])
+        XCTAssertEqual(f.tap(f.key(.reject)), [.keys("#.")], "Reject again denies")
+    }
+
+    func testKnobPicksEffortAndSendsAfterAPause() {
+        let f = DeckFixture()
+        f.deck.turn(1)
+        XCTAssertEqual(f.deck.effortPick, "xhigh")
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(">xhigh<"))
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(Faces.colors["input"]!), "pending colour")
+        f.clock += 1.5
+        f.deck.turn(1)
+        f.clock += 1.5
+        XCTAssertEqual(f.deck.due(), [], "each turn restarts the pause")
+        f.clock += 0.6
+        XCTAssertEqual(f.deck.due(), [.type("/effort max", enter: true)])
+        XCTAssertNil(f.deck.effortPick)
+        f.deck.turn(5)
+        XCTAssertEqual(f.deck.effortPick, "xhigh", "one detent per report, whatever the delta")
+        f.deck.turn(-1)
+        XCTAssertNil(f.deck.effortPick, "turning back to the current level is no pick")
+    }
+
+    func testKnobPressSendsNowAndPicksLapse() {
+        let f = DeckFixture(config: ["effortApplyMs": 0])
+        f.deck.turn(-1)
+        XCTAssertEqual(f.deck.pressKnob(), [.type("/effort medium", enter: true)])
+        XCTAssertEqual(f.deck.pressKnob(), [])
+        f.deck.turn(-1)
+        f.clock += 10
+        XCTAssertEqual(f.deck.due(), [], "0 disables sending after a pause")
+        f.clock += 6
+        _ = f.deck.due()
+        XCTAssertNil(f.deck.effortPick, "dropped after 15 s")
+    }
+
+    func testEffortStartsFromTheOpenSession() {
+        let f = DeckFixture()
+        var r = SessionRecord()
+        r.id = "local_r"; r.effort = "low"; r.lastActivityAt = f.nowMs; r.lastFocusedAt = f.nowMs
+        f.store.apply(Snapshot(now: f.nowMs, records: [r], hooks: []))
+        XCTAssertTrue(f.deck.face(forStrip: 2).contains(">low<"))
+        f.deck.turn(1)
+        XCTAssertEqual(f.deck.effortPick, "medium")
+    }
+}
