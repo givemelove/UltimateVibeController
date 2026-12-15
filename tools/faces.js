@@ -52,6 +52,7 @@ function faceFor(k) {
     case 'approve': return R.commandFace('approve', 'Approve');
     case 'reject': return R.commandFace('reject', 'Reject');
     case 'ship': return R.commandFace('ship', 'Ship');
+    case 'archive': return R.commandFace('archive', 'Archive');
     case 'plan': return R.commandFace('plan', 'Plan');
     case 'voice': return R.commandFace('voice', 'Voice');
     case 'stop': return R.commandFace('stop', 'Stop');

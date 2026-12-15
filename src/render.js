@@ -30,6 +30,8 @@ const ICONS = {
   approve: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/>',
   reject: '<circle cx="12" cy="12" r="9"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/>',
   ship: '<path d="M2.5 12H10l7.5-7.5"/><path d="M12.5 4.5h5v5"/><path d="M10 12l7.5 7.5"/><path d="M17.5 14.5v5h-5"/>',
+  // A box with a lid: put the session away.
+  archive: '<rect x="3" y="4" width="18" height="4.5" rx="1"/><path d="M5 8.5v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-10"/><path d="M10 12.5h4"/>',
   voice: '<rect x="9" y="2.5" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0"/><path d="M12 17.5V21.5"/>',
   next: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.6 2H4.4z" stroke-linejoin="round"/><path d="M10 20.8a2 2 0 0 0 4 0"/>',
   // Two arrows pressing in on a bar: squeeze the context down.
@@ -82,14 +84,14 @@ function icon(name, x, y, size, color, strokeW = 1.9) {
 }
 
 // Light keycap face for command keys, like the white Codex Micro keys.
-// Action keys whose icon carries meaning get their own colour: yellow bolt, green tick, red cross.
+// Action keys whose icon carries meaning get their own colour: yellow bolt, green tick, red cross, blue box.
 // config.json "keyTheme": "dark" draws the action, Page and Project keys on black, with light icons and labels.
 const DARK = (() => {
   try { return JSON.parse(require('fs').readFileSync(require('path').join(require('./platform').DECK_DIR, 'config.json'), 'utf8')).keyTheme === 'dark'; } catch { return false; }
 })();
 const ICON_COLORS = DARK
-  ? { new: '#fbbf24', approve: '#22c55e', reject: '#ef4444' }
-  : { new: '#a16207', approve: '#16a34a', reject: '#dc2626' };
+  ? { new: '#fbbf24', approve: '#22c55e', reject: '#ef4444', archive: '#38bdf8' }
+  : { new: '#a16207', approve: '#16a34a', reject: '#dc2626', archive: '#0284c7' };
 
 function commandFace(name, label, opts = {}) {
   const { accent = null, badge = null, dim = false } = opts;
