@@ -4,7 +4,21 @@ A native macOS menu bar app that drives the VSD N1 pad, replacing the Node deck 
 The Node deck stays in the repo unchanged. The Claude Code hook (`hooks/claude-deck-hook.mjs`)
 is shared: Claude Code runs it, and both decks read the state files it writes.
 
-Status: work in progress. Today the app opens the pad and draws a test face on every key.
+Status: work in progress. The app opens the pad and draws the deck's faces from the layout;
+key presses do nothing yet.
+
+## Layout and orientation
+
+The layout lives in `~/Library/Application Support/ClaudeDeck/layout.json`, written the way you
+see the pad: one line per row. The first run writes today's Node deck layout, turned the way
+config.json `rotate` says the pad sits (rotate and slotOrder are not used by the app). Slots are
+numbered in reading order. A key can carry its own shortcut: `{"action": "approve", "keys": "#{ENTER}"}`.
+
+Pick the orientation from the menu bar (Orientation). The keys stay on the same buttons and the
+file is rewritten for the new view. Reload Layout picks up edits; a broken file keeps the last
+good layout and shows the problem in the menu.
+
+`N1Deck --preview out.png` draws the pad as you see it, without touching the pad.
 The plan and tickets are in the maintainer's issue tracker (spec "Native macOS menu bar app for the deck").
 
 ## Build and test
@@ -30,10 +44,16 @@ Its log is `deck-app.log` in the same folder.
 Same rules as the Node deck: never send `LOG` (there is no builder for it, and a test checks
 that), send `CONNECT` before `MOD`, and do not install the vendor software.
 
-## Protocol fixtures
+## Fixtures from the Node deck
 
-`Tests/DeckKitTests/Fixtures/protocol.json` holds the bytes the Node protocol module sends.
-Regenerate it after changing `src/protocol.js`:
+The tests compare the app with the Node deck: `protocol.json` holds the bytes `src/protocol.js`
+sends, and `faces-light.json` / `faces-dark.json` the SVG `src/render.js` draws. Regenerate them
+after changing those files:
+
+```bash
+mac-app/tools/make-face-fixtures.sh
+```
+
 
 ```bash
 HOME="$(mktemp -d)" node mac-app/tools/make-fixtures.js > mac-app/Tests/DeckKitTests/Fixtures/protocol.json

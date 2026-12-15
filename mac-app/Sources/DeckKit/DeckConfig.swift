@@ -11,6 +11,7 @@ public enum DeckPaths {
     public static var configFile: URL { deckDir.appendingPathComponent("config.json") }
     public static var lockFile: URL { deckDir.appendingPathComponent("deck.pid") }
     public static var logFile: URL { deckDir.appendingPathComponent("deck-app.log") }
+    public static var layoutFile: URL { deckDir.appendingPathComponent("layout.json") }
 }
 
 public struct DeckConfig {
