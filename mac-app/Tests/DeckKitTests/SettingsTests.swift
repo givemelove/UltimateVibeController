@@ -20,7 +20,7 @@ final class SettingsTests: XCTestCase {
             try doc.validate()
             let fromDeck = doc.config(device: doc.devices[0])
             let fromV01 = DeckConfig(raw: [spec.configKey: sample(spec).any])
-            XCTAssertEqual(SessionConfig(fromDeck), SessionConfig(fromV01), spec.configKey)
+            XCTAssertEqual(SessionConfig(fromDeck).v01, SessionConfig(fromV01).v01, spec.configKey)
             // The controller reads the same raw keys: compare what it does with each.
             let store = SessionStore(cfg: SessionConfig(), file: nil)
             let map = try Layout.default(config: DeckConfig()).keyMap()

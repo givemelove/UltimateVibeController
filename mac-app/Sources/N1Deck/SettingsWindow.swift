@@ -33,8 +33,8 @@ final class SettingsModel: ObservableObject {
         objectWillChange.send()
     }
     var readFirmware: () -> Void = {}
-    /// Set by the app: the recent projects' names.
-    var projects: () -> [String] = { [] }
+    /// Set by the app: the recent projects, as folder name (the colour's key) and shown name.
+    var projects: () -> [(name: String, title: String)] = { [] }
     private var shown: [Control: String] = [:]
 
     init(configs: ConfigStore, deck: DeckController, send: @escaping ([PadProtocol.Event]) -> Void) {
@@ -101,6 +101,10 @@ final class SettingsModel: ObservableObject {
             guard panel.runModal() == .OK, let path = panel.url?.path else { objectWillChange.send(); return }
             edit { try editor.setCommand(.script(path)) }
         case .general(let k): edit { try editor.setCommand(k.starter) }
+        case .claudeProject:
+            // Start with a project this Mac knows; paste another project's link to change it.
+            let id = ClaudeProjects.known().first ?? ""
+            edit { try editor.setCommand(.open("claude://code/project/\(id)")) }
         }
     }
 
@@ -400,7 +404,8 @@ struct Inspector: View {
     }
 
     func choice(_ spec: KeySpec) -> ActionChoice {
-        spec.action == .custom ? .general(spec.command?.kind ?? .shortcut) : .action(spec.action)
+        if case .open(let link)? = spec.command, link.hasPrefix("claude://code/project/") { return .claudeProject }
+        return spec.action == .custom ? .general(spec.command?.kind ?? .shortcut) : .action(spec.action)
     }
 
     var body: some View {

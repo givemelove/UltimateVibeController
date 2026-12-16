@@ -64,7 +64,7 @@ final class ConfigTests: XCTestCase {
             let (map, cfg) = try v01(layout: layout, config: config)
             XCTAssertEqual(s.keyMap, map, "\(config)")
             // The deck controller and session store read the same values v0.1 read.
-            XCTAssertEqual(SessionConfig(s.config), SessionConfig(cfg))
+            XCTAssertEqual(SessionConfig(s.config).v01, SessionConfig(cfg).v01)
             XCTAssertEqual(s.config.string("keyTheme") == "dark", cfg.string("keyTheme") == "dark")
             for k in ["voiceTapSends", "voiceSendMs", "voiceHoldSendMs", "effortApplyMs"] {
                 XCTAssertEqual(s.config.raw[k] as? NSObject, cfg.raw[k] as? NSObject, k)
@@ -226,5 +226,16 @@ final class ConfigTests: XCTestCase {
 
     func bumpModified(_ url: URL) {
         try? FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(Double.random(in: 1...1000))], ofItemAtPath: url.path)
+    }
+}
+
+extension SessionConfig {
+    /// v0.1's view of the settings: v0.4 holds 10 projects by default and lists them as the
+    /// Claude app does, on purpose.
+    var v01: SessionConfig {
+        var c = self
+        c.desktopProjects = false
+        if c.projectCount == 10 { c.projectCount = 5 }
+        return c
     }
 }

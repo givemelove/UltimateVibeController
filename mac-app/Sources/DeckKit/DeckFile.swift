@@ -200,7 +200,7 @@ public struct SettingSpec {
         switch configKey {
         case "windowHours": return .number(12)
         case "projectDays": return .number(7)
-        case "projectCount": return .number(5)
+        case "projectCount": return .number(10)
         case "slotCount": return .number(48)
         case "blockedState": return .text("input")
         case "workingFallbackSec": return .number(20)
@@ -333,6 +333,9 @@ public struct DeckDocument: Equatable {
     public func config(device d: DeckDevice) -> DeckConfig {
         var raw: [String: Any] = [:]
         for (k, v) in settings { raw[k] = v.any }
+        // The Project key holds up to 10 projects unless set (v0.1 held 5).
+        if settings["projectCount"] == nil { raw["projectCount"] = 10 }
+        raw["desktopProjects"] = true
         if !shortcuts.isEmpty { raw["shortcuts"] = shortcuts }
         raw["keyTheme"] = profiles[profileIndex(named: d.profile) ?? 0].keyTheme
         raw["brightness"] = d.brightness

@@ -279,7 +279,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
             let model = SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) }
             model.previewBrightness = { [weak self] in self?.pad?.connection?.setBrightness($0) }
             model.toggleLogin = { [weak self] in self?.toggleLogin() }
-            model.projects = { [weak self] in self?.sessions.projects.map(\.name) ?? [] }
+            model.projects = { [weak self] in self?.sessions.projects.map { ($0.name, $0.title.isEmpty ? $0.name : $0.title) } ?? [] }
             model.pageShown = { [weak self] n in
                 guard let self else { return }
                 configs.pageIndex = n

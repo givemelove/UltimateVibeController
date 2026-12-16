@@ -18,6 +18,9 @@ public struct SessionConfig: Equatable {
     public var slotCount: Int = 48            // most sessions on the board
     public var blockedState: String = "input" // desktop "blocked" -> input (yellow) or error (red)
     public var workingFallbackSec: Double = 20
+    /// Projects as the Claude app shows them: archived sessions' folders count, and saved
+    /// places name them. Off reproduces the Node deck.
+    public var desktopProjects = false
 
     public init() {}
     public init(_ c: DeckConfig) {
@@ -28,6 +31,7 @@ public struct SessionConfig: Equatable {
         if let v = num("slotCount") { slotCount = Int(v) }
         if let v = c.string("blockedState") { blockedState = v }
         if let v = num("workingFallbackSec") { workingFallbackSec = v }
+        if let v = c.raw["desktopProjects"] as? Bool { desktopProjects = v }
     }
 }
 
@@ -53,6 +57,19 @@ public struct Snapshot {
     public var now: Millis
     public var records: [SessionRecord]
     public var hooks: [HookState]
+    /// The Claude app's saved places (named folders), which name projects as the app does.
+    public var places: [Place] = []
+    public init(now: Millis, records: [SessionRecord], hooks: [HookState], places: [Place] = []) {
+        self.now = now; self.records = records; self.hooks = hooks; self.places = places
+    }
+}
+
+/// A folder the Claude app has saved under a name.
+public struct Place: Equatable {
+    public var name: String
+    public var cwd: String
+    public var lastUsed: Millis
+    public init(name: String, cwd: String, lastUsed: Millis) { self.name = name; self.cwd = cwd; self.lastUsed = lastUsed }
 }
 
 public struct Session: Equatable {
@@ -73,8 +90,11 @@ public struct Session: Equatable {
 
 public struct Project: Equatable {
     public var root: String
+    /// The folder's name: what the board filters by and colours are kept under.
     public var name: String
     public var lastActivity: Millis
+    /// The name to show: the Claude app's own name for the folder when it has one.
+    public var title: String = ""
 }
 
 // MARK: - helpers shared with the Node deck
@@ -173,6 +193,21 @@ public final class SessionSource {
         ((try? FileManager.default.contentsOfDirectory(atPath: url.path)) ?? []).sorted()
     }
 
+    /// The Claude app's saved places, from every account signed in on this Mac.
+    func places() -> [Place] {
+        let file = home.appendingPathComponent("Library/Application Support/Claude/ccd-session-presets.json")
+        guard let j = Self.readJSON(file.path), let accounts = j["byAccount"] as? [String: Any] else { return [] }
+        var out: [Place] = []
+        for (_, v) in accounts {
+            for p in (v as? [String: Any])?["presets"] as? [[String: Any]] ?? [] {
+                guard let name = p["name"] as? String, let target = p["target"] as? [String: Any],
+                      target["kind"] as? String == "local", let cwd = target["cwd"] as? String else { continue }
+                out.append(Place(name: name, cwd: cwd, lastUsed: (p["lastUsedAt"] as? NSNumber)?.doubleValue ?? 0))
+            }
+        }
+        return out
+    }
+
     func records(since: Millis) -> [SessionRecord] {
         var out: [SessionRecord] = []
         for account in list(desktopRoot) {
@@ -249,7 +284,7 @@ public final class SessionSource {
             r.tm = transcriptMtime(cwd: r.cwd, cliSessionId: r.cliSessionId)
             return r
         }
-        return Snapshot(now: now, records: recs, hooks: hooks())
+        return Snapshot(now: now, records: recs, hooks: hooks(), places: places())
     }
 }
 
@@ -330,7 +365,8 @@ public final class SessionStore {
             if proj[k] == nil { projOrder.append(k) }
             proj[k] = p
         }
-        for r in recs where !r.archived && !r.root.isEmpty && !isScratch(r.root) {
+        // Archived sessions count too: the Claude app still lists their folders.
+        for r in recs where (!r.archived || cfg.desktopProjects) && !r.root.isEmpty && !isScratch(r.root) {
             let k = base(r.root).lowercased()
             if let p = proj[k], r.lastActivityAt <= p.lastActivity { continue }
             note(k, Project(root: r.root, name: base(r.root), lastActivity: r.lastActivityAt))
@@ -342,7 +378,21 @@ public final class SessionStore {
             if let p = proj[k], h.at <= p.lastActivity { continue }
             note(k, Project(root: root, name: base(root), lastActivity: h.at))
         }
-        projects = Array(projOrder.map { proj[$0]! }.enumerated()
+        // Saved places count when used lately, and give projects the app's own names.
+        let recent = now - cfg.projectDays * 86_400_000
+        for p in snap.places where cfg.desktopProjects && p.lastUsed >= recent && !isScratch(p.cwd) {
+            let root = projectRoot(p.cwd)
+            let k = base(root).lowercased()
+            if k.isEmpty { continue }
+            if let have = proj[k], p.lastUsed <= have.lastActivity { continue }
+            note(k, Project(root: root, name: base(root), lastActivity: p.lastUsed))
+        }
+        for k in projOrder {
+            let root = proj[k]!.root.lowercased()
+            let place = snap.places.filter { projectRoot($0.cwd).lowercased() == root }.max { $0.lastUsed < $1.lastUsed }
+            proj[k]!.title = place?.name ?? proj[k]!.name
+        }
+        projects = Array(projOrder.map { proj[$0]! }.filter { !cfg.desktopProjects || $0.lastActivity >= recent }.enumerated()
             .sorted { $0.element.lastActivity != $1.element.lastActivity ? $0.element.lastActivity > $1.element.lastActivity : $0.offset < $1.offset }
             .map(\.element).prefix(cfg.projectCount))
 

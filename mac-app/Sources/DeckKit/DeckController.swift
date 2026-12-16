@@ -172,7 +172,8 @@ public final class DeckController {
         case .project:
             let name = store.projectName
             let i = name.isEmpty ? -1 : (store.projects.firstIndex { $0.name.lowercased() == name.lowercased() } ?? -1)
-            return faces.project(name, index: max(0, i), total: store.projects.count,
+            let title = i >= 0 && !store.projects[i].title.isEmpty ? store.projects[i].title : name
+            return faces.project(title, index: max(0, i), total: store.projects.count,
                                  needsHere: store.needsMe().count, needsElsewhere: store.needsMe(inProject: false).count,
                                  tint: name.isEmpty ? nil : projectBand(name), size: px)
         case .blank: return faces.blank(size: px)

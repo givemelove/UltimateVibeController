@@ -308,14 +308,19 @@ struct ProjectColors: View {
 
     var body: some View {
         let doc = model.configs.document
-        let names = Array(Set(model.projects() + doc.projectColors.keys)).sorted { $0.lowercased() < $1.lowercased() }
+        let live = model.projects()
+        let titles = Dictionary(live.map { ($0.name, $0.title) }, uniquingKeysWith: { a, _ in a })
+        // Projects the app lists now, plus any you gave a colour before: a chosen colour stays
+        // when its project drops off the list, and comes back with it.
+        let names = Array(Set(live.map(\.name) + doc.projectColors.keys)).sorted { (titles[$0] ?? $0).lowercased() < (titles[$1] ?? $1).lowercased() }
         VStack(alignment: .leading, spacing: 8) {
             Text("Project colours").font(.headline)
             if names.isEmpty { Text("Projects appear here once they have sessions.").font(.caption).foregroundStyle(.secondary) }
             ForEach(names, id: \.self) { name in
                 HStack {
                     RoundedRectangle(cornerRadius: 3).fill(Color(nsColor: FaceArtColor.ns(doc.projectColor(name)))).frame(width: 28, height: 8)
-                    Text(name)
+                    Text(titles[name] ?? name)
+                    if titles[name] == nil { Text("not recent").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
                     ColorPicker("", selection: Binding(get: { Color(nsColor: FaceArtColor.ns(doc.projectColor(name))) }, set: { c in
                         model.edit { try model.configs.update { $0.projectColors[name] = FaceArtColor.hex(NSColor(c)) } }

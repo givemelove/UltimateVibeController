@@ -48,6 +48,12 @@ struct CommandEditor: View {
                 CommitField(placeholder: "Text or a saved prompt", text: text, multiline: true) { change(.text($0, enter: enter, to: to)) }
                 Toggle("Press Enter after it", isOn: Binding(get: { enter }, set: { change(.text(text, enter: $0, to: to)) }))
                 target(to) { change(.text(text, enter: enter, to: $0)) }
+            case .open(let item) where item.hasPrefix("claude://code/project/"):
+                CommitField(placeholder: "Paste the project's link", text: item) { t in
+                    if let link = ClaudeProjects.link(from: t) { change(.open(link)) } else { model.refusal = "That is not a Claude project link." }
+                }
+                Text("Opens the project's chat in the Claude app. Paste a project's link from the Claude app to point at another one.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             case .open(let item):
                 CommitField(placeholder: "https://… or a path", text: item) { change(.open($0)) }
                 Button("Choose an App or Folder…") {
@@ -373,11 +379,13 @@ struct TurnBar: View {
 enum ActionChoice: Hashable {
     case action(Action)
     case general(Command.Kind)
+    /// Open a Claude project (an Open action with a claude://code/project link).
+    case claudeProject
 
     /// The tiles for a control that allows these actions, built-in ones first.
     static func all(for allowed: [Action]) -> [ActionChoice] {
         allowed.filter { $0 != .custom }.map(ActionChoice.action)
-            + (allowed.contains(.custom) ? Command.Kind.allCases.filter { $0 != .wait }.map(ActionChoice.general) : [])
+            + (allowed.contains(.custom) ? Command.Kind.allCases.filter { $0 != .wait }.map(ActionChoice.general) + [.claudeProject] : [])
     }
 
     /// For dragging: "a:approve" or "c:text".
@@ -385,6 +393,7 @@ enum ActionChoice: Hashable {
         switch self {
         case .action(let a): return "a:\(a.rawValue)"
         case .general(let k): return "c:\(k.rawValue)"
+        case .claudeProject: return "p:claude"
         }
     }
 
@@ -393,6 +402,7 @@ enum ActionChoice: Hashable {
         guard parts.count == 2 else { return nil }
         if parts[0] == "a", let a = Action(rawValue: parts[1]) { self = .action(a) }
         else if parts[0] == "c", let k = Command.Kind(rawValue: parts[1]) { self = .general(k) }
+        else if parts[0] == "p" { self = .claudeProject }
         else { return nil }
     }
 
@@ -400,6 +410,7 @@ enum ActionChoice: Hashable {
         switch self {
         case .action(let a): return a.title
         case .general(let k): return k.shortTitle
+        case .claudeProject: return "Claude project"
         }
     }
 
@@ -439,6 +450,7 @@ enum ActionChoice: Hashable {
             case .sequence: return "list.number"
             case .wait: return "hourglass"
             }
+        case .claudeProject: return "bubble.left.and.text.bubble.right"
         }
     }
 }
@@ -498,5 +510,27 @@ struct ActionPalette: View {
         .buttonStyle(.plain)
         .draggable(c.id)
         .help(c.title)
+    }
+}
+
+/// Claude projects (the kind with an orchestrator and threads). This Mac only knows the ids of
+/// projects whose threads it runs; titles and task status stay in the cloud.
+enum ClaudeProjects {
+    static func known() -> [String] {
+        let file = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/Claude/remote-control-state.json")
+        guard let data = try? Data(contentsOf: file), let text = String(data: data, encoding: .utf8) else { return [] }
+        var seen: [String] = []
+        let re = try! NSRegularExpression(pattern: "\"channel_id\"\\s*:\\s*\"(chan_[A-Za-z0-9]+)\"")
+        for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            if let r = Range(m.range(at: 1), in: text), !seen.contains(String(text[r])) { seen.append(String(text[r])) }
+        }
+        return seen
+    }
+
+    /// A pasted project link (https://claude.ai/code/project/chan_…) as the app's own link.
+    static func link(from pasted: String) -> String? {
+        guard let r = pasted.range(of: "chan_[A-Za-z0-9]+", options: .regularExpression) else { return nil }
+        return "claude://code/project/\(pasted[r])"
     }
 }

@@ -46,6 +46,7 @@ public indirect enum Command: Equatable {
         switch self {
         case .shortcut(let k, _): return SendKeys.display(k)
         case .text(let t, _, _): return t
+        case .open(let s) where s.hasPrefix("claude://code/project/"): return "Project"
         case .open(let s): return URL(string: s)?.host ?? (s as NSString).lastPathComponent.replacingOccurrences(of: ".app", with: "")
         case .shortcuts(let n): return n
         case .script(let p): return (p as NSString).lastPathComponent

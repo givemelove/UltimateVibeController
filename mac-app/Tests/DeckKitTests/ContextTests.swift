@@ -176,3 +176,49 @@ final class ProjectKeyTintTests: XCTestCase {
         XCTAssertFalse(f.deck.face(forKey: key).contains("#4ade80"))
     }
 }
+
+/// The project list as the Claude app shows it, and colours that survive refreshes.
+final class DesktopProjectTests: XCTestCase {
+    func record(_ id: String, _ cwd: String, archived: Bool, at: Millis) -> SessionRecord {
+        var r = SessionRecord()
+        r.id = id; r.cwd = cwd; r.root = cwd; r.archived = archived; r.lastActivityAt = at; r.title = id
+        return r
+    }
+
+    func testProjectsFollowTheClaudeApp() {
+        var cfg = SessionConfig()
+        cfg.desktopProjects = true
+        cfg.projectCount = 10
+        let store = SessionStore(cfg: cfg, file: nil)
+        let now = Date().millis, day = 86_400_000.0
+        let scratch = "/Users/x/Library/Application Support/Claude/scratch-workspaces/a/b/scratch-1/test-doc"
+        var h = HookState(); h.key = "cli_s"; h.cliSessionId = "s"; h.cwd = scratch; h.state = "stopped"; h.at = now
+        store.apply(Snapshot(now: now, records: [
+            record("local_1", "/w/clients/Atlanticus", archived: true, at: now - 1.4 * day),
+            record("local_2", "/w/git/n1_controller", archived: false, at: now),
+            record("local_3", "/w/old", archived: false, at: now - 30 * day),
+        ], hooks: [h], places: [
+            Place(name: "Atlanticus", cwd: "/w/clients/Atlanticus", lastUsed: now - 40 * day),
+            Place(name: "Agent Environment", cwd: "/w/git/agent-environment", lastUsed: now - 2 * day),
+        ]))
+        XCTAssertEqual(store.projects.map(\.name), ["n1_controller", "Atlanticus", "agent-environment"])
+        XCTAssertEqual(store.projects.map(\.title), ["n1_controller", "Atlanticus", "Agent Environment"])
+        // The archived Atlanticus sessions still stay off the board.
+        XCTAssertNil(store.slots.first { $0 == "local_1" } ?? nil)
+    }
+
+    func testChosenColoursAreNeverTouchedByARefresh() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("colours-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let s = ConfigStore(url: dir.appendingPathComponent("deck.json"), layoutURL: dir.appendingPathComponent("l.json"), configURL: dir.appendingPathComponent("c.json"))
+        try s.update { $0.projectColors["Atlanticus"] = "#123456" }
+        let before = try Data(contentsOf: s.url)
+        // Sessions come and go; the project drops off the list and comes back.
+        let store = SessionStore(cfg: SessionConfig(s.config), file: nil)
+        store.apply(Snapshot(now: Date().millis, records: [], hooks: []))
+        store.apply(Snapshot(now: Date().millis, records: [record("local_1", "/w/Atlanticus", archived: false, at: Date().millis)], hooks: []))
+        XCTAssertEqual(try Data(contentsOf: s.url), before)
+        XCTAssertEqual(s.document.projectColor("Atlanticus"), "#123456")
+    }
+}
