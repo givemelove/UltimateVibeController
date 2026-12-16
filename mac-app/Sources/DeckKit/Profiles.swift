@@ -61,6 +61,7 @@ extension DeckDocument {
         guard trimmed == name || profileIndex(named: trimmed) == nil else { throw Problem("there is already a profile named \(trimmed)") }
         profiles[i].name = trimmed
         for d in devices.indices where devices[d].profile == name { devices[d].profile = trimmed }
+        for r in appRules.indices where appRules[r].profile == name { appRules[r].profile = trimmed }
     }
 
     /// Claude Code goes back to v0.1's layout; any other profile to a blank page.
@@ -75,6 +76,7 @@ extension DeckDocument {
         guard profiles.count > 1 else { throw Problem("the last profile cannot be deleted") }
         profiles.remove(at: i)
         for d in devices.indices where devices[d].profile == name { devices[d].profile = profiles[0].name }
+        appRules.removeAll { $0.profile == name }
     }
 
     /// Add a page after the last: blank but for a Next page key in the bottom-right corner.

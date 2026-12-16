@@ -259,6 +259,23 @@ public struct DeckDocument: Equatable {
     public var shortcuts: [String: String]
     /// Project colours you chose, by project name ("#rrggbb"); the rest are picked from the name.
     public var projectColors: [String: String] = [:]
+    /// Profiles that follow the app in front, first match wins. An app with no rule leaves the
+    /// pad on its current profile.
+    public var appRules: [AppRule] = []
+
+    public struct AppRule: Equatable {
+        /// The app's bundle id, such as com.apple.Safari.
+        public var app: String
+        /// The app's name, for showing.
+        public var name: String
+        public var profile: String
+        public init(app: String, name: String, profile: String) { self.app = app; self.name = name; self.profile = profile }
+    }
+
+    /// The profile the rules pick for an app, or nil to stay put.
+    public func profile(forApp bundleId: String) -> String? {
+        appRules.first { $0.app == bundleId && profileIndex(named: $0.profile) != nil }?.profile
+    }
 
     public init(devices: [DeckDevice], profiles: [DeckProfile], settings: [String: SettingValue] = [:], shortcuts: [String: String] = [:]) {
         self.devices = devices; self.profiles = profiles; self.settings = settings; self.shortcuts = shortcuts
@@ -403,6 +420,10 @@ public struct DeckDocument: Equatable {
             guard let spec = SettingSpec.named(key) else { throw Problem("settings: unknown setting \(key)") }
             if let why = spec.problem(with: v) { throw Problem("settings.\(spec.group): \(why)") }
         }
+        for r in appRules {
+            guard !r.app.isEmpty else { throw Problem("settings.apps: a rule has no app") }
+            guard profileIndex(named: r.profile) != nil else { throw Problem("settings.apps: \(r.name) points at a profile named \(r.profile), which does not exist") }
+        }
         for (name, color) in projectColors where color.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) == nil {
             throw Problem("settings.projects.\(name): the colour must be #rrggbb")
         }
@@ -519,6 +540,9 @@ extension DeckDocument {
         }
         let shortcutPairs = shortcutNames.compactMap { n in shortcuts[n].map { (n, str($0)) } }
         groups.append(("shortcuts", object(shortcutPairs, indent: "    ")))
+        if !appRules.isEmpty {
+            groups.append(("apps", list(appRules.map { str(["app": $0.app, "name": $0.name, "profile": $0.profile]) }, indent: "    ")))
+        }
         if !projectColors.isEmpty {
             groups.append(("projects", object(projectColors.keys.sorted().map { ($0, str(projectColors[$0]!)) }, indent: "    ")))
         }
@@ -576,8 +600,9 @@ extension DeckDocument {
         var settings: [String: SettingValue] = [:]
         var shortcuts: [String: String] = [:]
         var colors: [String: String] = [:]
+        var rules: [AppRule] = []
         if let s = try r.object("settings") {
-            try s.only(SettingSpec.groups + ["shortcuts", "projects"])
+            try s.only(SettingSpec.groups + ["shortcuts", "projects", "apps"])
             for g in SettingSpec.groups {
                 guard let group = try s.object(g) else { continue }
                 let specs = SettingSpec.all.filter { $0.group == g }
@@ -604,6 +629,12 @@ extension DeckDocument {
                     shortcuts[name] = t
                 }
             }
+            if s.dict["apps"] != nil {
+                for a in try s.list("apps") {
+                    try a.only(["app", "name", "profile"])
+                    rules.append(AppRule(app: try a.string("app"), name: try a.optionalString("name") ?? "", profile: try a.string("profile")))
+                }
+            }
             if let pc = try s.object("projects") {
                 for (name, v) in pc.dict {
                     guard let t = v as? String else { throw Problem("\(pc.at).\(name) must be a colour such as #38bdf8") }
@@ -614,6 +645,7 @@ extension DeckDocument {
         // An older file is read as it is and saved as the current version.
         var doc = DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
         doc.projectColors = colors
+        doc.appRules = rules
         return doc
     }
 

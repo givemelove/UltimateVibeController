@@ -327,3 +327,46 @@ struct ProjectColors: View {
         }
     }
 }
+
+// MARK: follow apps
+
+/// Rules that switch the pad's profile when an app comes to the front.
+struct AppRulesPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        let doc = model.configs.document
+        PaneScroll(title: "Follow apps", model: model) {
+            Text("When one of these apps comes to the front, the pad switches to its profile. Other apps leave the pad as it is. The first rule for an app wins.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            ForEach(Array(doc.appRules.enumerated()), id: \.offset) { i, rule in
+                Row(title: rule.name.isEmpty ? rule.app : rule.name, detail: rule.app) {
+                    HStack {
+                        Picker("", selection: Binding(get: { rule.profile }, set: { p in
+                            model.edit { try model.configs.update { $0.appRules[i].profile = p } }
+                        })) {
+                            ForEach(doc.profiles, id: \.name) { Text($0.name).tag($0.name) }
+                        }
+                        .labelsHidden().frame(width: 170)
+                        Button { model.edit { try model.configs.update { $0.appRules.swapAt(i, i - 1) } } } label: { Image(systemName: "arrow.up") }
+                            .disabled(i == 0)
+                        Button { model.edit { try model.configs.update { $0.appRules.remove(at: i) } } } label: { Image(systemName: "minus.circle") }
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            Button("Add App…") { add() }
+        }
+    }
+
+    func add() {
+        let panel = NSOpenPanel()
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.allowedContentTypes = [.application]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url, let bundle = Bundle(url: url), let id = bundle.bundleIdentifier else { return }
+        let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+        let profile = model.configs.profile.name
+        model.edit { try model.configs.update { $0.appRules.append(.init(app: id, name: name, profile: profile)) } }
+    }
+}

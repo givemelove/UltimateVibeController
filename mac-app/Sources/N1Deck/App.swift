@@ -68,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
                               (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.setAsleep(sleep) } }
         }
+        // Profiles follow the app in front, when a rule names it.
+        ws.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+            let id = (note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            MainActor.assumeIsolated { self?.followApp(id) }
+        }
         let dist = DistributedNotificationCenter.default()
         for (name, sleep) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             dist.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.setAsleep(sleep) } }
@@ -310,6 +315,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
 
     /// Notifications need the app bundle; a bare trial binary has none.
     static let bundled = Bundle.main.bundleURL.pathExtension == "app"
+
+    /// Switch to the profile a rule names for the app now in front; no rule, no change.
+    private func followApp(_ bundleId: String?) {
+        guard let bundleId, bundleId != Bundle.main.bundleIdentifier,
+              let name = configs.document.profile(forApp: bundleId), name != configs.profile.name else { return }
+        log("front app \(bundleId) -> profile \(name)")
+        setProfile(name)
+    }
 
     /// Dark while the display sleeps or the Mac is locked; everything redrawn on wake.
     private func setAsleep(_ on: Bool) {

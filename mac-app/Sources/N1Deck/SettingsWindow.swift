@@ -50,6 +50,7 @@ final class SettingsModel: ObservableObject {
         case sessions = "Sessions"
         case voice = "Voice and effort"
         case shortcuts = "Shortcuts"
+        case apps = "Follow apps"
         case health = "Setup and health"
         var id: String { rawValue }
         var symbol: String {
@@ -59,6 +60,7 @@ final class SettingsModel: ObservableObject {
             case .sessions: return "rectangle.stack"
             case .voice: return "mic"
             case .shortcuts: return "command"
+            case .apps: return "macwindow.on.rectangle"
             case .health: return "stethoscope"
             }
         }
@@ -152,6 +154,7 @@ struct SettingsView: View {
                 case .sessions: SettingsPane(model: model, groups: ["sessions"])
                 case .voice: SettingsPane(model: model, groups: ["voice", "effort"])
                 case .shortcuts: ShortcutsPane(model: model)
+                case .apps: AppRulesPane(model: model)
                 case .health: HealthPane(model: model)
                 }
             }

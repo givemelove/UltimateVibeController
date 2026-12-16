@@ -117,3 +117,29 @@ final class ContextTests: XCTestCase {
         XCTAssertEqual(f.deck.face(forStrip: 2), svg)
     }
 }
+
+/// Profiles that follow the app in front.
+final class AppRuleTests: XCTestCase {
+    func testRulesPickProfilesAndFollowRenamesAndDeletes() throws {
+        var doc = DeckDocument.imported(layout: nil, config: DeckConfig())
+        doc.newProfile(device: 0)
+        doc.devices[0].profile = "Claude Code"
+        doc.appRules = [.init(app: "com.apple.Safari", name: "Safari", profile: "Profile"),
+                        .init(app: "com.apple.Safari", name: "Safari", profile: "Claude Code"),
+                        .init(app: "com.apple.mail", name: "Mail", profile: "Claude Code")]
+        try doc.validate()
+        XCTAssertEqual(doc.profile(forApp: "com.apple.Safari"), "Profile", "first rule wins")
+        XCTAssertEqual(doc.profile(forApp: "com.apple.mail"), "Claude Code")
+        XCTAssertNil(doc.profile(forApp: "com.apple.Notes"), "no rule: stay put")
+        XCTAssertEqual(try DeckDocument.parse(doc.json()), doc)
+
+        try doc.renameProfile("Profile", to: "Web")
+        XCTAssertEqual(doc.appRules[0].profile, "Web")
+        try doc.deleteProfile("Web")
+        XCTAssertEqual(doc.appRules.map(\.app), ["com.apple.Safari", "com.apple.mail"])
+        XCTAssertEqual(doc.profile(forApp: "com.apple.Safari"), "Claude Code")
+
+        doc.appRules.append(.init(app: "x", name: "X", profile: "Gone"))
+        XCTAssertThrowsError(try doc.validate()) { XCTAssertTrue("\($0)".contains("does not exist")) }
+    }
+}
