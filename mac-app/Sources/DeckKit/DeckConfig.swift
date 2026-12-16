@@ -3,15 +3,21 @@
 import Foundation
 
 public enum DeckPaths {
-    /// Same folder as src/platform.js DECK_DIR.
+    /// Same folder as src/platform.js DECK_DIR. N1DECK_DIR points the app at another folder,
+    /// for trying a build without touching the real one.
     public static var deckDir: URL {
-        FileManager.default.homeDirectoryForCurrentUser
+        if let dir = ProcessInfo.processInfo.environment["N1DECK_DIR"], !dir.isEmpty {
+            return URL(fileURLWithPath: dir, isDirectory: true)
+        }
+        return FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/ClaudeDeck", isDirectory: true)
     }
     public static var configFile: URL { deckDir.appendingPathComponent("config.json") }
     public static var lockFile: URL { deckDir.appendingPathComponent("deck.pid") }
     public static var logFile: URL { deckDir.appendingPathComponent("deck-app.log") }
     public static var layoutFile: URL { deckDir.appendingPathComponent("layout.json") }
+    /// The app's own config: devices, profiles and settings. Imported once from the two above.
+    public static var deckFile: URL { deckDir.appendingPathComponent("deck.json") }
 }
 
 public struct DeckConfig {

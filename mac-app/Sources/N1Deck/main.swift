@@ -3,14 +3,12 @@ import DeckKit
 
 // N1Deck --preview out.png draws the pad as you see it and exits, without touching the pad.
 if let i = CommandLine.arguments.firstIndex(of: "--preview"), i + 1 < CommandLine.arguments.count {
-    let config = DeckConfig.load()
-    let profile = DeviceProfile.n1(config: config)
-    let layouts = LayoutStore(config: config, profile: profile)
-    let cfg = SessionConfig(config)
+    let configs = ConfigStore()
+    let cfg = SessionConfig(configs.config)
     let store = SessionStore(cfg: cfg, persist: false)
     store.apply(SessionSource().snapshot(cfg))
-    let deck = DeckController(keyMap: layouts.keyMap, config: config, store: store, profile: profile)
-    guard let image = PadPreview.image(deck, orientation: layouts.layout.orientation) else { exit(1) }
+    let deck = DeckController(keyMap: configs.keyMap, config: configs.config, store: store, profile: configs.hardware)
+    guard let image = PadPreview.image(deck, orientation: configs.device.orientation) else { exit(1) }
     try PadPreview.writePNG(image, to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
     exit(0)
 }

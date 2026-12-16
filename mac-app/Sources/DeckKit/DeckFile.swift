@@ -1,0 +1,598 @@
+// deck.json: the app's one config file. It holds a list of devices (the pad and how it sits),
+// a list of profiles (key theme and pages of bindings) and the app's settings. Bindings are
+// stored per physical control, counted from the top left of the upright pad, so turning the
+// pad never rewrites them. The file is written by hand-made JSON so it stays easy to read and
+// edit: one row of keys per line, the keys in a fixed order.
+import Foundation
+
+/// A physical control on the pad. Numbers are 0-based here and 1-based in messages.
+public enum Control: Hashable {
+    /// A grid key, counted row by row from the top left of the upright pad.
+    case key(Int)
+    /// A round button, in the order the pad reports them.
+    case round(Int)
+    /// One of the small screens on the top strip, left to right on the upright pad.
+    case strip(Int)
+    case knob
+
+    public enum Kind: CaseIterable { case key, round, strip, knob }
+
+    public var kind: Kind {
+        switch self {
+        case .key: return .key
+        case .round: return .round
+        case .strip: return .strip
+        case .knob: return .knob
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .key(let i): return "Key \(i + 1)"
+        case .round(let i): return "Round button \(i + 1)"
+        case .strip(let i): return "Bar region \(i + 1)"
+        case .knob: return "Knob"
+        }
+    }
+}
+
+public extension Action {
+    /// The actions the deck controller does something with on each kind of control.
+    static func allowed(on kind: Control.Kind) -> [Action] {
+        switch kind {
+        case .key: return Action.allCases
+        case .round: return [.voice, .stop, .reject, .effort, .blank]
+        case .strip: return [.voice, .stop, .effort, .blank]
+        case .knob: return [.effort]
+        }
+    }
+
+    /// The shortcut a grid key with this action sends, which a binding can override.
+    var shortcutName: String? {
+        switch self {
+        case .approve: return "approve"
+        case .reject: return "reject"
+        case .stop: return "stop"
+        case .archive: return "archive"
+        case .voice: return "dictate"
+        default: return nil
+        }
+    }
+}
+
+/// One page of bindings: every control on the pad.
+public struct DeckPage: Equatable {
+    /// Grid keys, row by row from the top left of the upright pad.
+    public var keys: [KeySpec]
+    public var round: [Action]
+    public var strip: [Action]
+    public var knob: Action
+
+    public init(keys: [KeySpec], round: [Action], strip: [Action], knob: Action = .effort) {
+        self.keys = keys; self.round = round; self.strip = strip; self.knob = knob
+    }
+
+    public func binding(_ c: Control) -> KeySpec? {
+        switch c {
+        case .key(let i): return i < keys.count ? keys[i] : nil
+        case .round(let i): return i < round.count ? KeySpec(round[i]) : nil
+        case .strip(let i): return i < strip.count ? KeySpec(strip[i]) : nil
+        case .knob: return KeySpec(knob)
+        }
+    }
+
+    /// Set a control's binding. Round buttons, strip regions and the knob keep no shortcut.
+    public mutating func set(_ c: Control, _ spec: KeySpec) {
+        switch c {
+        case .key(let i): keys[i] = spec
+        case .round(let i): round[i] = spec.action
+        case .strip(let i): strip[i] = spec.action
+        case .knob: knob = spec.action
+        }
+    }
+}
+
+/// A named set of pages. v0.2 has one profile with one page.
+public struct DeckProfile: Equatable {
+    public var name: String
+    public var keyTheme: String
+    public var pages: [DeckPage]
+    public init(name: String, keyTheme: String, pages: [DeckPage]) { self.name = name; self.keyTheme = keyTheme; self.pages = pages }
+}
+
+/// One pad: how it sits and the hardware facts config.json could override.
+public struct DeckDevice: Equatable {
+    /// The pad's USB serial number, or DeckDocument.unknownSerial when it reports none.
+    public var id: String
+    public var name: String
+    public var model: String
+    public var orientation: Orientation
+    public var brightness: Int
+    /// The active profile's name.
+    public var profile: String
+    public var keyPx: Int?
+    public var stripPx: Int?
+    public var slotScheme: String?
+    public var modeByte: Int?
+
+    public init(id: String, name: String, model: String, orientation: Orientation, brightness: Int, profile: String,
+                keyPx: Int? = nil, stripPx: Int? = nil, slotScheme: String? = nil, modeByte: Int? = nil) {
+        self.id = id; self.name = name; self.model = model; self.orientation = orientation; self.brightness = brightness
+        self.profile = profile; self.keyPx = keyPx; self.stripPx = stripPx; self.slotScheme = slotScheme; self.modeByte = modeByte
+    }
+}
+
+// MARK: settings
+
+public enum SettingValue: Equatable {
+    case number(Double), bool(Bool), text(String)
+
+    var any: Any {
+        switch self {
+        case .number(let n): return n
+        case .bool(let b): return b
+        case .text(let s): return s
+        }
+    }
+}
+
+/// One setting the app used to read from config.json: where it sits in deck.json, the
+/// config.json key it stands for, and what values it takes.
+public struct SettingSpec {
+    public enum Kind: Equatable {
+        case number(ClosedRange<Double>, unit: String, whole: Bool)
+        case bool
+        case choice([String])
+    }
+    public let group: String
+    public let key: String
+    /// The config.json key, which the deck controller and session store read.
+    public let configKey: String
+    public let title: String
+    public let kind: Kind
+
+    /// Every setting, in the order the file and the panes list them.
+    public static let all: [SettingSpec] = [
+        .init(group: "sessions", key: "windowHours", configKey: "windowHours", title: "Show sessions active in the last",
+              kind: .number(1...720, unit: "hours", whole: false)),
+        .init(group: "sessions", key: "projectCount", configKey: "projectCount", title: "Projects the Project key cycles",
+              kind: .number(1...20, unit: "projects", whole: true)),
+        .init(group: "sessions", key: "projectDays", configKey: "projectDays", title: "Projects active in the last",
+              kind: .number(1...365, unit: "days", whole: false)),
+        .init(group: "sessions", key: "slotCount", configKey: "slotCount", title: "Most sessions on the board",
+              kind: .number(1...200, unit: "sessions", whole: true)),
+        .init(group: "sessions", key: "blockedState", configKey: "blockedState", title: "A blocked session shows as",
+              kind: .choice(["input", "error"])),
+        .init(group: "sessions", key: "workingFallbackSec", configKey: "workingFallbackSec", title: "Count as working after a transcript write for",
+              kind: .number(0...600, unit: "seconds", whole: false)),
+        .init(group: "voice", key: "tapSends", configKey: "voiceTapSends", title: "A second tap sends the prompt", kind: .bool),
+        .init(group: "voice", key: "sendMs", configKey: "voiceSendMs", title: "Wait before sending after a tap",
+              kind: .number(0...10_000, unit: "ms", whole: true)),
+        .init(group: "voice", key: "holdSendMs", configKey: "voiceHoldSendMs", title: "Wait before sending after a hold",
+              kind: .number(0...20_000, unit: "ms", whole: true)),
+        .init(group: "effort", key: "applyMs", configKey: "effortApplyMs", title: "Knob waits before applying the effort",
+              kind: .number(0...10_000, unit: "ms", whole: true)),
+    ]
+
+    public static let groups = ["sessions", "voice", "effort"]
+
+    public static func named(_ configKey: String) -> SettingSpec? { all.first { $0.configKey == configKey } }
+
+    /// The value the deck uses when the file sets none (v0.1's defaults).
+    public func defaultValue(given values: [String: SettingValue]) -> SettingValue {
+        switch configKey {
+        case "windowHours": return .number(12)
+        case "projectDays": return .number(7)
+        case "projectCount": return .number(5)
+        case "slotCount": return .number(48)
+        case "blockedState": return .text("input")
+        case "workingFallbackSec": return .number(20)
+        case "voiceTapSends": return .bool(true)
+        case "voiceSendMs": return .number(1000)
+        case "voiceHoldSendMs":
+            if case .number(let send)? = values["voiceSendMs"] { return .number(send + 1500) }
+            return .number(2500)
+        case "effortApplyMs": return .number(2000)
+        default: return .number(0)
+        }
+    }
+
+    /// Why a value cannot work, or nil.
+    public func problem(with v: SettingValue) -> String? {
+        switch (kind, v) {
+        case let (.number(range, unit, whole), .number(n)):
+            if !range.contains(n) { return "\(key) must be from \(Self.format(range.lowerBound)) to \(Self.format(range.upperBound)) \(unit)" }
+            if whole && n != n.rounded() { return "\(key) must be a whole number" }
+            return nil
+        case (.bool, .bool): return nil
+        case let (.choice(options), .text(s)):
+            return options.contains(s) ? nil : "\(key) must be one of \(options.joined(separator: ", "))"
+        default:
+            return "\(key) has the wrong kind of value"
+        }
+    }
+
+    static func format(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(n) }
+}
+
+/// The shortcuts the Shortcuts settings can change, in the order the pane lists them.
+public let shortcutNames = ["approve", "reject", "stop", "clear", "dictate", "archive"]
+
+// MARK: the document
+
+public struct DeckDocument: Equatable {
+    public static let currentVersion = 1
+    /// The device key for a pad that reports no USB serial number (the N1 reports none).
+    public static let unknownSerial = "n1"
+
+    public var version = DeckDocument.currentVersion
+    public var devices: [DeckDevice]
+    public var profiles: [DeckProfile]
+    /// Settings by config.json key. A setting the file leaves out takes its default.
+    public var settings: [String: SettingValue]
+    /// Shortcut overrides by name; the rest are Claude's Mac shortcuts.
+    public var shortcuts: [String: String]
+
+    public init(devices: [DeckDevice], profiles: [DeckProfile], settings: [String: SettingValue] = [:], shortcuts: [String: String] = [:]) {
+        self.devices = devices; self.profiles = profiles; self.settings = settings; self.shortcuts = shortcuts
+    }
+
+    public struct Problem: Error, CustomStringConvertible, Equatable {
+        public let description: String
+        public init(_ d: String) { description = d }
+    }
+
+    // MARK: lookups
+
+    /// The device entry for a pad: by its serial, else the first.
+    public func deviceIndex(serial: String? = nil) -> Int {
+        if let serial, let i = devices.firstIndex(where: { $0.id == serial }) { return i }
+        return 0
+    }
+
+    public func profileIndex(named name: String) -> Int? { profiles.firstIndex { $0.name == name } }
+
+    /// The hardware with the device's overrides.
+    public func hardware(device d: DeckDevice, base: DeviceProfile = .n1) -> DeviceProfile {
+        var p = base
+        if let v = d.keyPx { p.keyPx = v }
+        if let v = d.stripPx { p.stripPx = v }
+        if let v = d.slotScheme { p.slotScheme = v }
+        return p
+    }
+
+    /// The bindings of a device's active profile, laid out as the pad is seen.
+    public func layout(device d: DeckDevice, base: DeviceProfile = .n1) -> Layout {
+        let p = profiles[profileIndex(named: d.profile) ?? 0]
+        let page = p.pages[0]
+        let cols = base.cols
+        let grid = stride(from: 0, to: page.keys.count, by: cols).map { Array(page.keys[$0..<min($0 + cols, page.keys.count)]) }
+        return Layout(orientation: .knobTop, grid: grid, round: page.round, strip: page.strip)
+            .turned(to: d.orientation, profile: base)
+    }
+
+    /// The settings in the form the deck controller, session store and pad connection read.
+    public func config(device d: DeckDevice) -> DeckConfig {
+        var raw: [String: Any] = [:]
+        for (k, v) in settings { raw[k] = v.any }
+        if !shortcuts.isEmpty { raw["shortcuts"] = shortcuts }
+        raw["keyTheme"] = profiles[profileIndex(named: d.profile) ?? 0].keyTheme
+        raw["brightness"] = d.brightness
+        if let v = d.keyPx { raw["keyPx"] = v }
+        if let v = d.stripPx { raw["stripPx"] = v }
+        if let v = d.slotScheme { raw["slotScheme"] = v }
+        if let v = d.modeByte { raw["modeByte"] = v }
+        return DeckConfig(raw: raw)
+    }
+
+    /// A setting's value, or its default when the file sets none.
+    public func value(_ spec: SettingSpec) -> SettingValue {
+        settings[spec.configKey] ?? spec.defaultValue(given: settings)
+    }
+
+    // MARK: import
+
+    /// The first document, from v0.1's layout (nil when there is no layout.json) and config.json.
+    public static func imported(layout: Layout?, config: DeckConfig, base: DeviceProfile = .n1) -> DeckDocument {
+        // A layout that does not fit the pad would not have run in v0.1 either: use the default.
+        let usable = layout.flatMap { (try? $0.keyMap(profile: base)) != nil ? $0 : nil }
+        let seen = usable ?? Layout.default(config: config, profile: base)
+        let upright = seen.turned(to: .knobTop, profile: base)
+        let page = DeckPage(keys: upright.grid.flatMap { $0 }, round: upright.round, strip: upright.strip)
+        let theme = config.string("keyTheme") == "dark" ? "dark" : "light"
+        let profile = DeckProfile(name: "Claude Code", keyTheme: theme, pages: [page])
+        let device = DeckDevice(id: unknownSerial, name: "N1", model: "n1", orientation: seen.orientation,
+                                brightness: config.brightness, profile: profile.name,
+                                keyPx: config.int("keyPx"), stripPx: config.int("stripPx"),
+                                slotScheme: config.slotScheme, modeByte: config.int("modeByte"))
+        var settings: [String: SettingValue] = [:]
+        for spec in SettingSpec.all {
+            guard let v = config.raw[spec.configKey] else { continue }
+            switch spec.kind {
+            case .bool: if let b = v as? Bool { settings[spec.configKey] = .bool(b) }
+            case .choice: if let s = v as? String { settings[spec.configKey] = .text(s) }
+            case .number: if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { settings[spec.configKey] = .number(n.doubleValue) }
+            }
+        }
+        let shortcuts = (config.raw["shortcuts"] as? [String: String] ?? [:]).filter { shortcutNames.contains($0.key) }
+        return DeckDocument(devices: [device], profiles: [profile], settings: settings, shortcuts: shortcuts)
+    }
+
+    // MARK: validation
+
+    /// Throws the first thing in the document that cannot work, naming where it is.
+    public func validate(base: DeviceProfile = .n1) throws {
+        guard version == Self.currentVersion else { throw Problem("version \(version) is not one this app reads (\(Self.currentVersion))") }
+        guard !devices.isEmpty else { throw Problem("devices is empty; it needs the pad") }
+        guard !profiles.isEmpty else { throw Problem("profiles is empty; it needs at least one") }
+        var names = Set<String>()
+        for p in profiles {
+            let at = "profile \(p.name)"
+            guard !p.name.trimmingCharacters(in: .whitespaces).isEmpty else { throw Problem("a profile has no name") }
+            guard names.insert(p.name).inserted else { throw Problem("two profiles are named \(p.name)") }
+            guard ["light", "dark"].contains(p.keyTheme) else { throw Problem("\(at): keyTheme must be light or dark") }
+            guard !p.pages.isEmpty else { throw Problem("\(at) has no pages") }
+            for (n, page) in p.pages.enumerated() {
+                try validate(page, at: "\(at), page \(n + 1)", base: base)
+            }
+        }
+        for d in devices {
+            let at = "device \(d.id)"
+            guard profileIndex(named: d.profile) != nil else { throw Problem("\(at): there is no profile named \(d.profile)") }
+            guard (0...100).contains(d.brightness) else { throw Problem("\(at): brightness must be from 0 to 100") }
+            if let v = d.keyPx, v <= 0 { throw Problem("\(at): keyPx must be above 0") }
+            if let v = d.stripPx, v <= 0 { throw Problem("\(at): stripPx must be above 0") }
+            if let v = d.slotScheme, !["identity", "flip-rows"].contains(v) { throw Problem("\(at): slotScheme must be identity or flip-rows") }
+            if let v = d.modeByte, !(0...255).contains(v) { throw Problem("\(at): modeByte must be from 0 to 255") }
+        }
+        for (key, v) in settings {
+            guard let spec = SettingSpec.named(key) else { throw Problem("settings: unknown setting \(key)") }
+            if let why = spec.problem(with: v) { throw Problem("settings.\(spec.group): \(why)") }
+        }
+        for (name, keys) in shortcuts {
+            guard shortcutNames.contains(name) else { throw Problem("settings.shortcuts: unknown shortcut \(name); use one of \(shortcutNames.joined(separator: ", "))") }
+            try Self.checkKeys(keys, at: "settings.shortcuts.\(name)")
+        }
+    }
+
+    func validate(_ page: DeckPage, at: String, base: DeviceProfile) throws {
+        guard page.keys.count == base.keyCount else { throw Problem("\(at): keys must list \(base.keyCount) keys, not \(page.keys.count)") }
+        guard page.round.count == base.roundIds.count else { throw Problem("\(at): round must list \(base.roundIds.count) buttons, not \(page.round.count)") }
+        guard page.strip.count == base.stripCount else { throw Problem("\(at): strip must list \(base.stripCount) regions, not \(page.strip.count)") }
+        var controls: [(Control, KeySpec)] = page.keys.enumerated().map { (.key($0), $1) }
+        controls += page.round.enumerated().map { (.round($0), KeySpec($1)) }
+        controls += page.strip.enumerated().map { (.strip($0), KeySpec($1)) }
+        controls.append((.knob, KeySpec(page.knob)))
+        for (c, spec) in controls {
+            let allowed = Action.allowed(on: c.kind)
+            guard allowed.contains(spec.action) else {
+                throw Problem("\(at), \(c.title.lowercased()): \(spec.action.rawValue) does nothing there; use one of \(allowed.map(\.rawValue).joined(separator: ", "))")
+            }
+            if let keys = spec.keys {
+                guard spec.action.shortcutName != nil else {
+                    throw Problem("\(at), \(c.title.lowercased()): \(spec.action.rawValue) sends no shortcut, so it takes no keys")
+                }
+                try Self.checkKeys(keys, at: "\(at), \(c.title.lowercased())")
+            }
+        }
+    }
+
+    static func checkKeys(_ keys: String, at: String) throws {
+        guard !keys.isEmpty else { throw Problem("\(at): the shortcut is empty") }
+        do { _ = try SendKeys.parse(keys) } catch { throw Problem("\(at): \(error)") }
+    }
+}
+
+// MARK: the file
+
+extension DeckDocument {
+    /// The file: a fixed key order, one row of keys per line.
+    public func json(base: DeviceProfile = .n1) -> Data {
+        func str(_ v: Any) -> String {
+            String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]), encoding: .utf8)!
+        }
+        func spec(_ k: KeySpec) -> String {
+            k.keys == nil ? str(k.action.rawValue) : "{\"action\": \(str(k.action.rawValue)), \"keys\": \(str(k.keys!))}"
+        }
+        func object(_ pairs: [(String, String)], indent: String) -> String {
+            guard !pairs.isEmpty else { return "{}" }
+            return "{\n" + pairs.map { "\(indent)  \(str($0.0)): \($0.1)" }.joined(separator: ",\n") + "\n\(indent)}"
+        }
+        func list(_ items: [String], indent: String) -> String {
+            "[\n" + items.map { indent + "  " + $0 }.joined(separator: ",\n") + "\n\(indent)]"
+        }
+        func number(_ n: Double) -> String { SettingSpec.format(n) }
+
+        let devices = devices.map { d -> String in
+            var pairs: [(String, String)] = [
+                ("id", str(d.id)), ("name", str(d.name)), ("model", str(d.model)),
+                ("orientation", str(d.orientation.rawValue)), ("brightness", String(d.brightness)), ("profile", str(d.profile)),
+            ]
+            if let v = d.keyPx { pairs.append(("keyPx", String(v))) }
+            if let v = d.stripPx { pairs.append(("stripPx", String(v))) }
+            if let v = d.slotScheme { pairs.append(("slotScheme", str(v))) }
+            if let v = d.modeByte { pairs.append(("modeByte", String(v))) }
+            return object(pairs, indent: "    ")
+        }
+        let profiles = profiles.map { p -> String in
+            let pages = p.pages.map { page -> String in
+                let rows = stride(from: 0, to: page.keys.count, by: base.cols).map {
+                    page.keys[$0..<min($0 + base.cols, page.keys.count)].map(spec).joined(separator: ", ")
+                }
+                return object([
+                    ("keys", list(rows, indent: "          ")),
+                    ("round", "[" + page.round.map { str($0.rawValue) }.joined(separator: ", ") + "]"),
+                    ("strip", "[" + page.strip.map { str($0.rawValue) }.joined(separator: ", ") + "]"),
+                    ("knob", str(page.knob.rawValue)),
+                ], indent: "        ")
+            }
+            return object([("name", str(p.name)), ("keyTheme", str(p.keyTheme)), ("pages", list(pages, indent: "      "))], indent: "    ")
+        }
+        var groups: [(String, String)] = SettingSpec.groups.map { g in
+            let pairs = SettingSpec.all.filter { $0.group == g }.compactMap { spec -> (String, String)? in
+                guard let v = settings[spec.configKey] else { return nil }
+                switch v {
+                case .number(let n): return (spec.key, number(n))
+                case .bool(let b): return (spec.key, b ? "true" : "false")
+                case .text(let s): return (spec.key, str(s))
+                }
+            }
+            return (g, object(pairs, indent: "    "))
+        }
+        let shortcutPairs = shortcutNames.compactMap { n in shortcuts[n].map { (n, str($0)) } }
+        groups.append(("shortcuts", object(shortcutPairs, indent: "    ")))
+
+        let text = object([
+            ("version", String(version)),
+            ("devices", list(devices, indent: "  ")),
+            ("profiles", list(profiles, indent: "  ")),
+            ("settings", object(groups, indent: "  ")),
+        ], indent: "") + "\n"
+        return Data(text.utf8)
+    }
+
+    /// Read a file. Every problem names where it is. Unknown keys are refused, so a typo
+    /// does not quietly do nothing.
+    public static func parse(_ data: Data) throws -> DeckDocument {
+        let top: Any
+        do { top = try JSONSerialization.jsonObject(with: data) } catch {
+            let detail = (error as NSError).userInfo[NSDebugDescriptionErrorKey] as? String ?? "it does not parse"
+            throw Problem("deck.json is not valid JSON: \(detail)")
+        }
+        let r = try Reader(top, at: "deck.json")
+        try r.only(["version", "devices", "profiles", "settings"])
+        let version = try r.int("version")
+        guard version == currentVersion else { throw Problem("deck.json version \(version) is not one this app reads (\(currentVersion))") }
+
+        let devices = try r.list("devices").map { d -> DeckDevice in
+            try d.only(["id", "name", "model", "orientation", "brightness", "profile", "keyPx", "stripPx", "slotScheme", "modeByte"])
+            let o = try d.string("orientation")
+            guard let orientation = Orientation(rawValue: o) else {
+                throw Problem("\(d.at).orientation: \(o) is not one of \(Orientation.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            return DeckDevice(id: try d.string("id"), name: try d.optionalString("name") ?? "N1", model: try d.optionalString("model") ?? "n1",
+                              orientation: orientation, brightness: try d.optionalInt("brightness") ?? 60, profile: try d.string("profile"),
+                              keyPx: try d.optionalInt("keyPx"), stripPx: try d.optionalInt("stripPx"),
+                              slotScheme: try d.optionalString("slotScheme"), modeByte: try d.optionalInt("modeByte"))
+        }
+        let profiles = try r.list("profiles").map { p -> DeckProfile in
+            try p.only(["name", "keyTheme", "pages"])
+            let pages = try p.list("pages").map { g -> DeckPage in
+                try g.only(["keys", "round", "strip", "knob"])
+                // keys may be written as rows of keys or as one flat list.
+                let raw = try g.array("keys")
+                let flat: [Any] = raw.allSatisfy({ $0 is [Any] }) ? raw.flatMap { $0 as! [Any] } : raw
+                let keys = try flat.enumerated().map { i, v in try spec(v, at: "\(g.at).keys, key \(i + 1)") }
+                let round = try g.array("round").enumerated().map { i, v in try action(v, at: "\(g.at).round, button \(i + 1)") }
+                let strip = try g.array("strip").enumerated().map { i, v in try action(v, at: "\(g.at).strip, region \(i + 1)") }
+                let knob = try g.value("knob").map { try action($0, at: "\(g.at).knob") } ?? .effort
+                return DeckPage(keys: keys, round: round, strip: strip, knob: knob)
+            }
+            return DeckProfile(name: try p.string("name"), keyTheme: try p.optionalString("keyTheme") ?? "light", pages: pages)
+        }
+
+        var settings: [String: SettingValue] = [:]
+        var shortcuts: [String: String] = [:]
+        if let s = try r.object("settings") {
+            try s.only(SettingSpec.groups + ["shortcuts"])
+            for g in SettingSpec.groups {
+                guard let group = try s.object(g) else { continue }
+                let specs = SettingSpec.all.filter { $0.group == g }
+                try group.only(specs.map(\.key))
+                for spec in specs {
+                    guard let v = try group.value(spec.key) else { continue }
+                    let at = "\(group.at).\(spec.key)"
+                    switch spec.kind {
+                    case .bool:
+                        guard let b = v as? Bool, isBool(v) else { throw Problem("\(at) must be true or false") }
+                        settings[spec.configKey] = .bool(b)
+                    case .choice:
+                        guard let t = v as? String else { throw Problem("\(at) must be text") }
+                        settings[spec.configKey] = .text(t)
+                    case .number:
+                        guard let n = v as? NSNumber, !isBool(v) else { throw Problem("\(at) must be a number") }
+                        settings[spec.configKey] = .number(n.doubleValue)
+                    }
+                }
+            }
+            if let sc = try s.object("shortcuts") {
+                for (name, v) in sc.dict {
+                    guard let t = v as? String else { throw Problem("\(sc.at).\(name) must be text in SendKeys form") }
+                    shortcuts[name] = t
+                }
+            }
+        }
+        var doc = DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
+        doc.version = version
+        return doc
+    }
+
+    static func isBool(_ v: Any) -> Bool {
+        guard let n = v as? NSNumber else { return false }
+        return CFGetTypeID(n) == CFBooleanGetTypeID()
+    }
+
+    static func action(_ v: Any, at: String) throws -> Action {
+        if v is NSNull { return .blank }
+        guard let s = v as? String, let a = Action(rawValue: s) else {
+            throw Problem("\(at): unknown action \(v); use one of \(Action.allCases.map(\.rawValue).joined(separator: ", "))")
+        }
+        return a
+    }
+
+    static func spec(_ v: Any, at: String) throws -> KeySpec {
+        guard let o = v as? [String: Any] else { return KeySpec(try action(v, at: at)) }
+        if let extra = o.keys.first(where: { !["action", "keys"].contains($0) }) { throw Problem("\(at): unknown key \(extra); a key takes action and keys") }
+        guard o["keys"] == nil || o["keys"] is String else { throw Problem("\(at): keys must be text in SendKeys form") }
+        return KeySpec(try action(o["action"] ?? NSNull(), at: at), keys: o["keys"] as? String)
+    }
+
+    /// Walks the parsed JSON, keeping track of where it is for messages.
+    struct Reader {
+        let dict: [String: Any]
+        let at: String
+
+        init(_ v: Any, at: String) throws {
+            guard let d = v as? [String: Any] else { throw Problem("\(at) must be an object") }
+            dict = d; self.at = at
+        }
+
+        func only(_ keys: [String]) throws {
+            if let extra = dict.keys.sorted().first(where: { !keys.contains($0) }) {
+                throw Problem("\(at): unknown key \(extra); expected \(keys.joined(separator: ", "))")
+            }
+        }
+        func value(_ k: String) throws -> Any? { dict[k] }
+        func string(_ k: String) throws -> String {
+            guard let s = dict[k] as? String else { throw Problem("\(at).\(k) is missing or not text") }
+            return s
+        }
+        func optionalString(_ k: String) throws -> String? {
+            guard let v = dict[k] else { return nil }
+            guard let s = v as? String else { throw Problem("\(at).\(k) must be text") }
+            return s
+        }
+        func int(_ k: String) throws -> Int {
+            guard let v = try optionalInt(k) else { throw Problem("\(at).\(k) is missing") }
+            return v
+        }
+        func optionalInt(_ k: String) throws -> Int? {
+            guard let v = dict[k] else { return nil }
+            guard let n = v as? NSNumber, !DeckDocument.isBool(v), n.doubleValue == n.doubleValue.rounded() else {
+                throw Problem("\(at).\(k) must be a whole number")
+            }
+            return n.intValue
+        }
+        func array(_ k: String) throws -> [Any] {
+            guard let a = dict[k] as? [Any] else { throw Problem("\(at).\(k) is missing or not a list") }
+            return a
+        }
+        func list(_ k: String) throws -> [Reader] {
+            try array(k).enumerated().map { try Reader($1, at: "\(at).\(k)[\($0 + 1)]") }
+        }
+        func object(_ k: String) throws -> Reader? {
+            guard let v = dict[k] else { return nil }
+            return try Reader(v, at: at == "deck.json" ? k : "\(at).\(k)")
+        }
+    }
+}

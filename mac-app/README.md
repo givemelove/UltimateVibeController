@@ -9,16 +9,24 @@ Status: every Node deck feature that works on macOS is ported and tested without
 its strip screens). It still needs a check on the real pad before it replaces the Node deck.
 Remote PCs, Remote Desktop following and the Ship key are not carried over.
 
-## Layout and orientation
+## Config file and orientation
 
-The layout lives in `~/Library/Application Support/ClaudeDeck/layout.json`, written the way you
-see the pad: one line per row. The first run writes today's Node deck layout, turned the way
-config.json `rotate` says the pad sits (rotate and slotOrder are not used by the app). Slots are
-numbered in reading order. A key can carry its own shortcut: `{"action": "approve", "keys": "#{ENTER}"}`.
+Everything the app uses lives in one file, `~/Library/Application Support/ClaudeDeck/deck.json`:
+a list of devices (how the pad sits, brightness, the active profile), a list of profiles (key
+theme and pages of bindings) and the settings. The first run builds it from v0.1's `layout.json`
+(or the v0.1 default) and `config.json`. It only reads those two files, so the Node deck keeps
+working from `config.json` and you can go back.
 
-Pick the orientation from the menu bar (Orientation). The keys stay on the same buttons and the
-file is rewritten for the new view. Reload Layout picks up edits; a broken file keeps the last
-good layout and shows the problem in the menu.
+Bindings are stored per physical control, as the pad sits upright (knob at the top right): `keys`
+lists the 15 keys row by row from the top left, `round` the two round buttons in the order the pad
+reports them, `strip` the three bar regions left to right, then the `knob`. A key can carry its
+own shortcut: `{"action": "approve", "keys": "#{ENTER}"}`. Settings the file leaves out take their
+defaults, and `shortcuts` holds only the ones you change (SendKeys form: # Cmd, ^ Ctrl, % Option, + Shift).
+
+Pick the orientation from the menu bar (Orientation). It changes only the device's orientation,
+never the bindings, and slots stay numbered in reading order as you see the pad. The file stays
+yours to edit: the app picks up a saved change within a couple of seconds. A broken file keeps
+the last good config and the menu says what is wrong and where.
 
 `N1Deck --preview out.png` draws the pad as you see it, without touching the pad.
 
@@ -71,3 +79,11 @@ HOME="$(mktemp -d)" node mac-app/tools/make-fixtures.js > mac-app/Tests/DeckKitT
 ```
 
 Run the second from the repo root. The empty `HOME` keeps your own `config.json` out of the fixtures.
+
+## Trying a build without touching your config
+
+`N1DECK_DIR` points the app at another folder instead of `ClaudeDeck`, for example a copy of it:
+
+```bash
+N1DECK_DIR=/tmp/deck "$(swift build --show-bin-path)/N1Deck" --preview /tmp/deck/pad.png
+```

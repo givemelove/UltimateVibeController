@@ -13,12 +13,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var accessLine: NSMenuItem = item("Allow Accessibility so keys reach Claude…", #selector(openAccessibility), "")
     private let orientationMenu = NSMenu()
 
-    private var config = DeckConfig.load()
-    private lazy var profile = DeviceProfile.n1(config: config)
-    private lazy var layouts = LayoutStore(config: config, profile: profile)
-    private lazy var sessions = SessionStore(cfg: SessionConfig(config)) { [log] in log($0) }
+    private lazy var configs = ConfigStore { [log] in log($0) }
+    private lazy var profile = configs.hardware
+    private lazy var sessions = SessionStore(cfg: SessionConfig(configs.config)) { [log] in log($0) }
     private let source = SessionSource()
-    private lazy var deck = DeckController(keyMap: layouts.keyMap, config: config, store: sessions, profile: profile)
+    private lazy var deck = DeckController(keyMap: configs.keyMap, config: configs.config, store: sessions, profile: profile)
     private lazy var painter = PadPainter { [log] in log($0) }
     private lazy var runner = ActionRunner { [log] in log($0) }
 
@@ -26,6 +25,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lockTimer: Timer?
     private var clock: Timer?
     private var refreshTimer: Timer?
+    private var configTimer: Timer?
     private var refreshing = false
     private let refreshQueue = DispatchQueue(label: "deck.refresh", qos: .utility)
     private var downAt: [String: Date] = [:]
@@ -35,7 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem.menu = buildMenu()
         show(.starting)
-        if let problem = layouts.problem { log(problem) }
+        configs.onChange = { [weak self] in self?.configChanged() }
+        // Hand edits to deck.json apply without a restart.
+        configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.configs.checkForEdits() }
+        }
         if !KeySender.checkAccess(prompt: true) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
         claimPad()
     }
@@ -45,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         lockTimer?.invalidate()
         clock?.invalidate()
         refreshTimer?.invalidate()
+        configTimer?.invalidate()
         pad?.stop()
         DriverLock.release()
     }
@@ -69,8 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         orientation.submenu = orientationMenu
         menu.addItem(orientation)
-        menu.addItem(item("Reload Layout", #selector(reloadLayout), "r"))
-        menu.addItem(item("Open Layout File", #selector(openLayout), ""))
+        menu.addItem(item("Open Config File", #selector(openConfig), ""))
         menu.addItem(item("Open Log", #selector(openLog), ""))
         menu.addItem(.separator())
         menu.addItem(loginItem)
@@ -86,31 +90,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
-        problemLine.title = layouts.problem ?? ""
-        problemLine.isHidden = layouts.problem == nil
+        problemLine.title = configs.problem ?? ""
+        problemLine.isHidden = configs.problem == nil
         accessLine.isHidden = KeySender.checkAccess(prompt: false)
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
         for i in orientationMenu.items {
-            i.state = (i.representedObject as? String) == layouts.layout.orientation.rawValue ? .on : .off
+            i.state = (i.representedObject as? String) == configs.device.orientation.rawValue ? .on : .off
         }
     }
 
     @objc private func pickOrientation(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let o = Orientation(rawValue: raw) else { return }
-        layouts.setOrientation(o)
-        log("orientation -> \(o.rawValue)")
-        layoutChanged()
+        do {
+            try configs.updateDevice { $0.orientation = o }
+            log("orientation -> \(o.rawValue)")
+        } catch {
+            log("orientation: \(error)")
+        }
     }
 
-    @objc private func reloadLayout() {
-        config = DeckConfig.load()
-        deck.apply(config: config)
-        sessions.setConfig(SessionConfig(config))
-        if layouts.reload() { log("layout reloaded") } else { log(layouts.problem ?? "layout problem") }
-        layoutChanged()
-    }
-
-    @objc private func openLayout() { NSWorkspace.shared.open(layouts.url) }
+    @objc private func openConfig() { NSWorkspace.shared.open(configs.url) }
     /// Start at login through the system's login items. Off until turned on.
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp
@@ -131,8 +130,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func openLog() { NSWorkspace.shared.open(DeckPaths.logFile) }
 
-    private func layoutChanged() {
-        deck.setKeyMap(layouts.keyMap)
+    /// The config changed (an edit, an undo or a hand edit): apply it everywhere and redraw.
+    private func configChanged() {
+        let config = configs.config
+        deck.apply(config: config)
+        sessions.setConfig(SessionConfig(config))
+        deck.setKeyMap(configs.keyMap)
+        pad?.connection?.setBrightness(config.brightness)
         painter.reset()
         paint()
     }
@@ -234,12 +238,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func ready(_ conn: PadConnection) {
-        config = DeckConfig.load()
+        let config = configs.config
         deck.apply(config: config)
         conn.open(config: config)
         painter.reset()
         paint()
-        log("deck ready: \(conn.profile.keyCount) keys at \(conn.profile.keyPx)px, \(layouts.layout.orientation.rawValue)")
+        log("deck ready: \(conn.profile.keyCount) keys at \(conn.profile.keyPx)px, \(configs.device.orientation.rawValue)")
     }
 
     private func paint() {
