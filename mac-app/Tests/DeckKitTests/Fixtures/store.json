@@ -1,0 +1,852 @@
+{
+ "now": 1800000000000,
+ "files": [
+  {
+   "path": "Library/Application Support/ClaudeDeck/config.json",
+   "text": "{\"slotCount\":6,\"windowHours\":12,\"projectCount\":3}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/slots.json",
+   "text": "{\"slots\":[\"local_B\",\"local_gone\",\"local_A\",null,null,null],\"hidden\":{\"local_C\":1799997600000,\"local_old\":1799222400000},\"project\":null}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_A.json",
+   "text": "{\"sessionId\":\"local_A\",\"cliSessionId\":\"cli-local_A\",\"title\":\"Title local_A\",\"cwd\":\"/Users/x/git/alpha\",\"createdAt\":1799913600000,\"lastActivityAt\":1799998200000,\"lastFocusedAt\":1799998140000,\"model\":\"claude-opus-5\",\"effort\":\"high\"}",
+   "mtimeMs": 1799998200000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/local_A.json",
+   "text": "{\"key\":\"local_A\",\"hostSessionId\":\"local_A\",\"cliSessionId\":\"cli-local_A\",\"cwd\":\"/Users/x/git/alpha\",\"detail\":\"\",\"firstPrompt\":\"\",\"state\":\"working\",\"at\":1799999970000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_B.json",
+   "text": "{\"sessionId\":\"local_B\",\"cliSessionId\":\"cli-local_B\",\"title\":\"Title local_B\",\"cwd\":\"/Users/x/git/beta\",\"createdAt\":1799913600000,\"lastActivityAt\":1799997000000,\"lastFocusedAt\":1799996940000}",
+   "mtimeMs": 1799997000000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/local_B.json",
+   "text": "{\"key\":\"local_B\",\"hostSessionId\":\"local_B\",\"cliSessionId\":\"cli-local_B\",\"cwd\":\"/Users/x/git/beta\",\"detail\":\"Allow Bash?\",\"firstPrompt\":\"\",\"state\":\"input\",\"at\":1799999700000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_C.json",
+   "text": "{\"sessionId\":\"local_C\",\"cliSessionId\":\"cli-local_C\",\"title\":\"Title local_C\",\"cwd\":\"/Users/x/git/alpha\",\"createdAt\":1799913600000,\"lastActivityAt\":1799997600000,\"lastFocusedAt\":1799999940000,\"completedTurns\":3,\"postTurnSummary\":{\"status_category\":\"completed\",\"status_detail\":\"all done\"},\"postTurnSummaryFor\":\"u1\",\"lastAssistantUuid\":\"u1\"}",
+   "mtimeMs": 1799997600000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_D.json",
+   "text": "{\"sessionId\":\"local_D\",\"cliSessionId\":\"cli-local_D\",\"title\":\"Title local_D\",\"cwd\":\"/Users/x/git/beta\",\"createdAt\":1799913600000,\"lastActivityAt\":1799995800000,\"lastFocusedAt\":1799992800000,\"postTurnSummary\":{\"status_category\":\"needs_input\",\"status_detail\":\"which one?\",\"needs_action\":\"Pick an option\"}}",
+   "mtimeMs": 1799995800000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_E.json",
+   "text": "{\"sessionId\":\"local_E\",\"cliSessionId\":\"cli-local_E\",\"title\":\"Title local_E\",\"cwd\":\"/Users/x/git/gamma\",\"createdAt\":1799913600000,\"lastActivityAt\":1799995200000,\"lastFocusedAt\":1799989200000,\"postTurnSummary\":{\"status_category\":\"blocked\",\"status_detail\":\"waiting\"},\"postTurnSummaryFor\":\"u9\",\"lastAssistantUuid\":\"u9\"}",
+   "mtimeMs": 1799995200000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/local_E.json",
+   "text": "{\"key\":\"local_E\",\"hostSessionId\":\"local_E\",\"cliSessionId\":\"cli-local_E\",\"cwd\":\"/Users/x/git/gamma\",\"detail\":\"\",\"firstPrompt\":\"\",\"state\":\"stopped\",\"at\":1799995140000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_F.json",
+   "text": "{\"sessionId\":\"local_F\",\"cliSessionId\":\"cli-local_F\",\"title\":\"Title local_F\",\"cwd\":\"/Users/x/git/alpha\",\"createdAt\":1799913600000,\"lastActivityAt\":1799999400000,\"lastFocusedAt\":1799999460000,\"isArchived\":true}",
+   "mtimeMs": 1799999400000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_G.json",
+   "text": "{\"sessionId\":\"local_G\",\"cliSessionId\":\"cli-local_G\",\"title\":\"Title local_G\",\"cwd\":\"/Users/x/git/delta\",\"createdAt\":1799913600000,\"lastActivityAt\":1799740800000,\"lastFocusedAt\":1799740800000}",
+   "mtimeMs": 1799740800000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_H.json",
+   "text": "{\"sessionId\":\"local_H\",\"cliSessionId\":\"cli-local_H\",\"title\":\"Title local_H\",\"cwd\":\"/Users/x/git/beta\",\"createdAt\":1799913600000,\"lastActivityAt\":1799994600000,\"latestUserFrameAt\":1799999955000,\"lastFocusedAt\":1799985600000}",
+   "mtimeMs": 1799994600000
+  },
+  {
+   "path": ".claude/projects/-Users-x-git-beta/cli-local_H.jsonl",
+   "text": "{}\n",
+   "mtimeMs": 1799999995000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/cli_I.json",
+   "text": "{\"key\":\"cli_I\",\"hostSessionId\":\"\",\"cliSessionId\":\"cli-cli_I\",\"cwd\":\"/Users/x/git/gamma/.claude/worktrees/feature\",\"detail\":\"\",\"firstPrompt\":\"Refactor the parser\",\"state\":\"working\",\"at\":1799999880000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_J.json",
+   "text": "{\"sessionId\":\"local_J\",\"cliSessionId\":\"cli-local_J\",\"title\":\"Title local_J\",\"cwd\":\"/Users/x/git/alpha\",\"createdAt\":1799913600000,\"lastActivityAt\":1799994000000,\"lastFocusedAt\":1799982000000}",
+   "mtimeMs": 1799994000000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/local_J.json",
+   "text": "{\"key\":\"local_J\",\"hostSessionId\":\"local_J\",\"cliSessionId\":\"cli-local_J\",\"cwd\":\"/Users/x/git/alpha\",\"detail\":\"\",\"firstPrompt\":\"\",\"state\":\"ended\",\"at\":1799994060000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/cli_K.json",
+   "text": "{\"key\":\"cli_K\",\"hostSessionId\":\"\",\"cliSessionId\":\"cli-cli_K\",\"cwd\":\"/Users/x/git/epsilon\",\"detail\":\"\",\"firstPrompt\":\"\",\"state\":\"working\",\"at\":1799998800000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_L.json",
+   "text": "{\"sessionId\":\"local_L\",\"cliSessionId\":\"cli-local_L\",\"title\":\"Title local_L\",\"cwd\":\"/Users/x/git/alpha/.claude/worktrees/x\",\"createdAt\":1799913600000,\"gitAnchors\":{\"commonDir\":\"/Users/x/git/alpha/.git\"},\"lastActivityAt\":1799993400000,\"lastFocusedAt\":1799978400000,\"completedTurns\":1}",
+   "mtimeMs": 1799993400000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_M.json",
+   "text": "{\"sessionId\":\"local_M\",\"cliSessionId\":\"cli-local_M\",\"title\":\"Title local_M\",\"cwd\":\"/Users/x/git/gamma\",\"createdAt\":1799913600000,\"lastActivityAt\":1799992800000,\"lastFocusedAt\":1799974800000}",
+   "mtimeMs": 1799992800000
+  },
+  {
+   "path": "Library/Application Support/ClaudeDeck/state/local_M.json",
+   "text": "{\"key\":\"local_M\",\"hostSessionId\":\"local_M\",\"cliSessionId\":\"cli-local_M\",\"cwd\":\"/Users/x/git/gamma\",\"detail\":\"overloaded\",\"firstPrompt\":\"\",\"state\":\"error\",\"at\":1799999820000}",
+   "mtimeMs": 1799999940000
+  },
+  {
+   "path": "Library/Application Support/Claude/claude-code-sessions/acct/org/local_N.json",
+   "text": "{\"sessionId\":\"local_N\",\"cliSessionId\":\"cli-local_N\",\"title\":\"Title local_N\",\"cwd\":\"/Users/x/git/beta\",\"createdAt\":1799913600000,\"lastActivityAt\":1799992200000,\"lastFocusedAt\":1799971200000}",
+   "mtimeMs": 1799992200000
+  }
+ ],
+ "steps": [
+  {
+   "action": "apply",
+   "state": {
+    "slots": [
+     "local_B",
+     "local_A",
+     "cli_I",
+     "local_M",
+     "local_E",
+     "local_D"
+    ],
+    "hidden": {
+     "local_C": 1799997600000
+    },
+    "project": null,
+    "overflow": 4,
+    "projects": [
+     {
+      "root": "/Users/x/git/gamma",
+      "name": "gamma",
+      "lastActivity": 1799999880000
+     },
+     {
+      "root": "/Users/x/git/epsilon",
+      "name": "epsilon",
+      "lastActivity": 1799998800000
+     },
+     {
+      "root": "/Users/x/git/alpha",
+      "name": "alpha",
+      "lastActivity": 1799998200000
+     }
+    ],
+    "focused": "local_C",
+    "sessions": [
+     {
+      "key": "local_A",
+      "hostId": "local_A",
+      "cliSessionId": "",
+      "title": "Title local_A",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "high",
+      "model": "claude-opus-5",
+      "lastActivity": 1799999970000,
+      "state": "working",
+      "since": 1799999970000,
+      "detail": ""
+     },
+     {
+      "key": "local_B",
+      "hostId": "local_B",
+      "cliSessionId": "",
+      "title": "Title local_B",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999700000,
+      "state": "input",
+      "since": 1799999700000,
+      "detail": "Allow Bash?"
+     },
+     {
+      "key": "local_D",
+      "hostId": "local_D",
+      "cliSessionId": "",
+      "title": "Title local_D",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995800000,
+      "state": "input",
+      "since": 1799995800000,
+      "detail": "Pick an option"
+     },
+     {
+      "key": "local_E",
+      "hostId": "local_E",
+      "cliSessionId": "",
+      "title": "Title local_E",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995200000,
+      "state": "input",
+      "since": 1799995200000,
+      "detail": "waiting"
+     },
+     {
+      "key": "local_H",
+      "hostId": "local_H",
+      "cliSessionId": "",
+      "title": "Title local_H",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799994600000,
+      "state": "working",
+      "since": 1799999955000,
+      "detail": ""
+     },
+     {
+      "key": "local_L",
+      "hostId": "local_L",
+      "cliSessionId": "",
+      "title": "Title local_L",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799993400000,
+      "state": "done",
+      "since": 1799993400000,
+      "detail": ""
+     },
+     {
+      "key": "local_M",
+      "hostId": "local_M",
+      "cliSessionId": "",
+      "title": "Title local_M",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999820000,
+      "state": "error",
+      "since": 1799999820000,
+      "detail": "overloaded"
+     },
+     {
+      "key": "local_N",
+      "hostId": "local_N",
+      "cliSessionId": "",
+      "title": "Title local_N",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799992200000,
+      "state": "idle",
+      "since": 1799992200000,
+      "detail": ""
+     },
+     {
+      "key": "cli_I",
+      "hostId": "",
+      "cliSessionId": "cli-cli_I",
+      "title": "Refactor the parser",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999880000,
+      "state": "working",
+      "since": 1799999880000,
+      "detail": ""
+     },
+     {
+      "key": "cli_K",
+      "hostId": "",
+      "cliSessionId": "cli-cli_K",
+      "title": "epsilon",
+      "project": "epsilon",
+      "root": "/Users/x/git/epsilon",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799998800000,
+      "state": "idle",
+      "since": 1799998800000,
+      "detail": ""
+     }
+    ],
+    "all": [
+     "local_A",
+     "local_B",
+     "local_D",
+     "local_E",
+     "local_H",
+     "local_L",
+     "local_M",
+     "local_N",
+     "cli_I",
+     "cli_K"
+    ],
+    "needsMe": [
+     "local_E",
+     "local_D",
+     "local_B",
+     "local_M"
+    ],
+    "needsElsewhere": [],
+    "projectFolder": ""
+   }
+  },
+  {
+   "action": "hide first slot",
+   "state": {
+    "slots": [
+     "local_A",
+     "cli_I",
+     "local_M",
+     "local_E",
+     "local_D",
+     "local_H"
+    ],
+    "hidden": {
+     "local_C": 1799997600000,
+     "local_B": 1799999700000
+    },
+    "project": null,
+    "overflow": 3,
+    "projects": [
+     {
+      "root": "/Users/x/git/gamma",
+      "name": "gamma",
+      "lastActivity": 1799999880000
+     },
+     {
+      "root": "/Users/x/git/epsilon",
+      "name": "epsilon",
+      "lastActivity": 1799998800000
+     },
+     {
+      "root": "/Users/x/git/alpha",
+      "name": "alpha",
+      "lastActivity": 1799998200000
+     }
+    ],
+    "focused": "local_C",
+    "sessions": [
+     {
+      "key": "local_A",
+      "hostId": "local_A",
+      "cliSessionId": "",
+      "title": "Title local_A",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "high",
+      "model": "claude-opus-5",
+      "lastActivity": 1799999970000,
+      "state": "working",
+      "since": 1799999970000,
+      "detail": ""
+     },
+     {
+      "key": "local_D",
+      "hostId": "local_D",
+      "cliSessionId": "",
+      "title": "Title local_D",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995800000,
+      "state": "input",
+      "since": 1799995800000,
+      "detail": "Pick an option"
+     },
+     {
+      "key": "local_E",
+      "hostId": "local_E",
+      "cliSessionId": "",
+      "title": "Title local_E",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995200000,
+      "state": "input",
+      "since": 1799995200000,
+      "detail": "waiting"
+     },
+     {
+      "key": "local_H",
+      "hostId": "local_H",
+      "cliSessionId": "",
+      "title": "Title local_H",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799994600000,
+      "state": "working",
+      "since": 1799999955000,
+      "detail": ""
+     },
+     {
+      "key": "local_L",
+      "hostId": "local_L",
+      "cliSessionId": "",
+      "title": "Title local_L",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799993400000,
+      "state": "done",
+      "since": 1799993400000,
+      "detail": ""
+     },
+     {
+      "key": "local_M",
+      "hostId": "local_M",
+      "cliSessionId": "",
+      "title": "Title local_M",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999820000,
+      "state": "error",
+      "since": 1799999820000,
+      "detail": "overloaded"
+     },
+     {
+      "key": "local_N",
+      "hostId": "local_N",
+      "cliSessionId": "",
+      "title": "Title local_N",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799992200000,
+      "state": "idle",
+      "since": 1799992200000,
+      "detail": ""
+     },
+     {
+      "key": "cli_I",
+      "hostId": "",
+      "cliSessionId": "cli-cli_I",
+      "title": "Refactor the parser",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999880000,
+      "state": "working",
+      "since": 1799999880000,
+      "detail": ""
+     },
+     {
+      "key": "cli_K",
+      "hostId": "",
+      "cliSessionId": "cli-cli_K",
+      "title": "epsilon",
+      "project": "epsilon",
+      "root": "/Users/x/git/epsilon",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799998800000,
+      "state": "idle",
+      "since": 1799998800000,
+      "detail": ""
+     }
+    ],
+    "all": [
+     "local_A",
+     "local_D",
+     "local_E",
+     "local_H",
+     "local_L",
+     "local_M",
+     "local_N",
+     "cli_I",
+     "cli_K"
+    ],
+    "needsMe": [
+     "local_E",
+     "local_D",
+     "local_M"
+    ],
+    "needsElsewhere": [],
+    "projectFolder": ""
+   }
+  },
+  {
+   "action": "cycle project",
+   "state": {
+    "slots": [
+     "cli_I",
+     "local_M",
+     "local_E",
+     null,
+     null,
+     null
+    ],
+    "hidden": {
+     "local_C": 1799997600000,
+     "local_B": 1799999700000
+    },
+    "project": "gamma",
+    "overflow": 0,
+    "projects": [
+     {
+      "root": "/Users/x/git/gamma",
+      "name": "gamma",
+      "lastActivity": 1799999880000
+     },
+     {
+      "root": "/Users/x/git/epsilon",
+      "name": "epsilon",
+      "lastActivity": 1799998800000
+     },
+     {
+      "root": "/Users/x/git/alpha",
+      "name": "alpha",
+      "lastActivity": 1799998200000
+     }
+    ],
+    "focused": "local_C",
+    "sessions": [
+     {
+      "key": "local_E",
+      "hostId": "local_E",
+      "cliSessionId": "",
+      "title": "Title local_E",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995200000,
+      "state": "input",
+      "since": 1799995200000,
+      "detail": "waiting"
+     },
+     {
+      "key": "local_M",
+      "hostId": "local_M",
+      "cliSessionId": "",
+      "title": "Title local_M",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999820000,
+      "state": "error",
+      "since": 1799999820000,
+      "detail": "overloaded"
+     },
+     {
+      "key": "cli_I",
+      "hostId": "",
+      "cliSessionId": "cli-cli_I",
+      "title": "Refactor the parser",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999880000,
+      "state": "working",
+      "since": 1799999880000,
+      "detail": ""
+     }
+    ],
+    "all": [
+     "local_A",
+     "local_D",
+     "local_E",
+     "local_H",
+     "local_L",
+     "local_M",
+     "local_N",
+     "cli_I",
+     "cli_K"
+    ],
+    "needsMe": [
+     "local_E",
+     "local_M"
+    ],
+    "needsElsewhere": [
+     "local_D"
+    ],
+    "projectFolder": "/Users/x/git/gamma"
+   }
+  },
+  {
+   "action": "cycle project",
+   "state": {
+    "slots": [
+     "cli_K",
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "hidden": {
+     "local_C": 1799997600000,
+     "local_B": 1799999700000
+    },
+    "project": "epsilon",
+    "overflow": 0,
+    "projects": [
+     {
+      "root": "/Users/x/git/gamma",
+      "name": "gamma",
+      "lastActivity": 1799999880000
+     },
+     {
+      "root": "/Users/x/git/epsilon",
+      "name": "epsilon",
+      "lastActivity": 1799998800000
+     },
+     {
+      "root": "/Users/x/git/alpha",
+      "name": "alpha",
+      "lastActivity": 1799998200000
+     }
+    ],
+    "focused": "local_C",
+    "sessions": [
+     {
+      "key": "cli_K",
+      "hostId": "",
+      "cliSessionId": "cli-cli_K",
+      "title": "epsilon",
+      "project": "epsilon",
+      "root": "/Users/x/git/epsilon",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799998800000,
+      "state": "idle",
+      "since": 1799998800000,
+      "detail": ""
+     }
+    ],
+    "all": [
+     "local_A",
+     "local_D",
+     "local_E",
+     "local_H",
+     "local_L",
+     "local_M",
+     "local_N",
+     "cli_I",
+     "cli_K"
+    ],
+    "needsMe": [],
+    "needsElsewhere": [
+     "local_E",
+     "local_D",
+     "local_M"
+    ],
+    "projectFolder": "/Users/x/git/epsilon"
+   }
+  },
+  {
+   "action": "clear project",
+   "state": {
+    "slots": [
+     "local_A",
+     "cli_I",
+     "local_M",
+     "local_H",
+     "local_D",
+     "local_E"
+    ],
+    "hidden": {
+     "local_C": 1799997600000,
+     "local_B": 1799999700000
+    },
+    "project": null,
+    "overflow": 3,
+    "projects": [
+     {
+      "root": "/Users/x/git/gamma",
+      "name": "gamma",
+      "lastActivity": 1799999880000
+     },
+     {
+      "root": "/Users/x/git/epsilon",
+      "name": "epsilon",
+      "lastActivity": 1799998800000
+     },
+     {
+      "root": "/Users/x/git/alpha",
+      "name": "alpha",
+      "lastActivity": 1799998200000
+     }
+    ],
+    "focused": "local_C",
+    "sessions": [
+     {
+      "key": "local_A",
+      "hostId": "local_A",
+      "cliSessionId": "",
+      "title": "Title local_A",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "high",
+      "model": "claude-opus-5",
+      "lastActivity": 1799999970000,
+      "state": "working",
+      "since": 1799999970000,
+      "detail": ""
+     },
+     {
+      "key": "local_D",
+      "hostId": "local_D",
+      "cliSessionId": "",
+      "title": "Title local_D",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995800000,
+      "state": "input",
+      "since": 1799995800000,
+      "detail": "Pick an option"
+     },
+     {
+      "key": "local_E",
+      "hostId": "local_E",
+      "cliSessionId": "",
+      "title": "Title local_E",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799995200000,
+      "state": "input",
+      "since": 1799995200000,
+      "detail": "waiting"
+     },
+     {
+      "key": "local_H",
+      "hostId": "local_H",
+      "cliSessionId": "",
+      "title": "Title local_H",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799994600000,
+      "state": "working",
+      "since": 1799999955000,
+      "detail": ""
+     },
+     {
+      "key": "local_L",
+      "hostId": "local_L",
+      "cliSessionId": "",
+      "title": "Title local_L",
+      "project": "alpha",
+      "root": "/Users/x/git/alpha",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799993400000,
+      "state": "done",
+      "since": 1799993400000,
+      "detail": ""
+     },
+     {
+      "key": "local_M",
+      "hostId": "local_M",
+      "cliSessionId": "",
+      "title": "Title local_M",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999820000,
+      "state": "error",
+      "since": 1799999820000,
+      "detail": "overloaded"
+     },
+     {
+      "key": "local_N",
+      "hostId": "local_N",
+      "cliSessionId": "",
+      "title": "Title local_N",
+      "project": "beta",
+      "root": "/Users/x/git/beta",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799992200000,
+      "state": "idle",
+      "since": 1799992200000,
+      "detail": ""
+     },
+     {
+      "key": "cli_I",
+      "hostId": "",
+      "cliSessionId": "cli-cli_I",
+      "title": "Refactor the parser",
+      "project": "gamma",
+      "root": "/Users/x/git/gamma",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799999880000,
+      "state": "working",
+      "since": 1799999880000,
+      "detail": ""
+     },
+     {
+      "key": "cli_K",
+      "hostId": "",
+      "cliSessionId": "cli-cli_K",
+      "title": "epsilon",
+      "project": "epsilon",
+      "root": "/Users/x/git/epsilon",
+      "effort": "",
+      "model": "",
+      "lastActivity": 1799998800000,
+      "state": "idle",
+      "since": 1799998800000,
+      "detail": ""
+     }
+    ],
+    "all": [
+     "local_A",
+     "local_D",
+     "local_E",
+     "local_H",
+     "local_L",
+     "local_M",
+     "local_N",
+     "cli_I",
+     "cli_K"
+    ],
+    "needsMe": [
+     "local_E",
+     "local_D",
+     "local_M"
+    ],
+    "needsElsewhere": [],
+    "projectFolder": ""
+   }
+  }
+ ]
+}
