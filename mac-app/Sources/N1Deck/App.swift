@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let refreshQueue = DispatchQueue(label: "deck.refresh", qos: .utility)
     private lazy var input = PadInput(deck: deck) { [log] in log($0) }
     private var settings: SettingsWindowController?
+    private var firmware = ""
 
     func applicationDidFinishLaunching(_ note: Notification) {
         log("starting, app \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
@@ -90,7 +91,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         orientation.submenu = orientationMenu
         menu.addItem(orientation)
-        menu.addItem(item("Open Config File", #selector(openConfig), ""))
         menu.addItem(item("Open Log", #selector(openLog), ""))
         menu.addItem(.separator())
         menu.addItem(loginItem)
@@ -127,12 +127,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openSettings() {
         if settings == nil {
-            settings = SettingsWindowController(model: SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) })
+            let model = SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) }
+            model.previewBrightness = { [weak self] in self?.pad?.connection?.setBrightness($0) }
+            model.toggleLogin = { [weak self] in self?.toggleLogin() }
+            model.padStatus = statusLine.title
+            model.firmware = firmware
+            settings = SettingsWindowController(model: model)
         }
         settings?.show()
     }
 
-    @objc private func openConfig() { NSWorkspace.shared.open(configs.url) }
     /// Start at login through the system's login items. Off until turned on.
     @objc private func toggleLogin() {
         let service = SMAppService.mainApp
@@ -243,7 +247,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func ready(_ conn: PadConnection) {
         let config = configs.config
         deck.apply(config: config)
-        conn.open(config: config)
+        // Read the firmware once the init steps are sent, so the read never lands among them.
+        conn.open(config: config) {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    self.pad?.readFirmware { [weak self] text in
+                        guard let self else { return }
+                        firmware = text
+                        settings?.model.firmware = text
+                        log("firmware \(text.isEmpty ? "(no version text)" : text)")
+                    }
+                }
+            }
+        }
         painter.reset()
         paint()
         log("deck ready: \(conn.profile.keyCount) keys at \(conn.profile.keyPx)px, \(configs.device.orientation.rawValue)")
@@ -269,6 +285,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .failed(let why): (symbol, text) = ("exclamationmark.triangle", why)
         }
         statusLine.title = text
+        settings?.model.padStatus = text
+        if case .connected = s {} else { firmware = ""; settings?.model.firmware = "" }
         let image = NSImage(systemSymbolName: symbol, accessibilityDescription: text)
         image?.isTemplate = true
         statusItem.button?.image = image

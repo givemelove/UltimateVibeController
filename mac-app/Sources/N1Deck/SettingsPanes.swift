@@ -1,0 +1,261 @@
+// The settings window's panes besides the pad: general, sessions, voice and effort,
+// shortcuts, and setup and health.
+import AppKit
+@preconcurrency import DeckKit
+import ServiceManagement
+import SwiftUI
+
+/// A titled list of rows, the way every pane is laid out.
+struct PaneScroll<Content: View>: View {
+    let title: String
+    @ObservedObject var model: SettingsModel
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                Text(title).font(.title2.weight(.semibold))
+                content()
+                if let refusal = model.refusal {
+                    Label(refusal, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.callout)
+                }
+            }
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+struct Row<Content: View>: View {
+    let title: String
+    var detail: String? = nil
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+            }
+            Spacer(minLength: 20)
+            content()
+        }
+        Divider()
+    }
+}
+
+// MARK: general
+
+struct GeneralPane: View {
+    @ObservedObject var model: SettingsModel
+    @State private var brightness: Double?
+
+    var body: some View {
+        PaneScroll(title: "General", model: model) {
+            Row(title: "Start at Login", detail: "Open N1 Deck when you log in.") {
+                Toggle("", isOn: Binding(get: { SMAppService.mainApp.status == .enabled },
+                                         set: { _ in model.toggleLogin(); model.objectWillChange.send() }))
+                    .toggleStyle(.switch).labelsHidden()
+            }
+            Row(title: "Key theme", detail: "The background of the action, Page and Project keys.") {
+                Picker("", selection: Binding(get: { model.configs.profile.keyTheme }, set: { theme in
+                    model.edit { let i = model.configs.profileIndex; try model.configs.update { $0.profiles[i].keyTheme = theme } }
+                })) {
+                    Text("Light").tag("light")
+                    Text("Dark").tag("dark")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 160)
+            }
+            Row(title: "Pad brightness", detail: "Changes the pad as you drag.") {
+                HStack {
+                    Slider(value: Binding(get: { brightness ?? Double(model.configs.device.brightness) },
+                                          set: { v in brightness = v; model.previewBrightness(Int(v.rounded())) }),
+                           in: 0...100, step: 1) { editing in
+                        guard !editing, let b = brightness else { return }
+                        model.edit { try model.configs.updateDevice { $0.brightness = Int(b.rounded()) } }
+                        brightness = nil
+                    }
+                    .frame(width: 200)
+                    Text("\(Int((brightness ?? Double(model.configs.device.brightness)).rounded())) %")
+                        .monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+            }
+            Row(title: "Orientation", detail: "Which way the pad sits on your desk.") {
+                Picker("", selection: Binding(get: { model.configs.device.orientation }, set: { o in
+                    model.edit { try model.configs.updateDevice { $0.orientation = o } }
+                })) {
+                    ForEach(Orientation.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().frame(width: 200)
+            }
+        }
+    }
+}
+
+// MARK: sessions, voice and effort
+
+struct SettingsPane: View {
+    @ObservedObject var model: SettingsModel
+    let groups: [String]
+
+    var title: String { groups == ["sessions"] ? "Sessions" : "Voice and effort" }
+
+    var body: some View {
+        PaneScroll(title: title, model: model) {
+            ForEach(SettingSpec.all.filter { groups.contains($0.group) }, id: \.configKey) { spec in
+                SettingRow(model: model, spec: spec)
+            }
+        }
+    }
+}
+
+struct SettingRow: View {
+    @ObservedObject var model: SettingsModel
+    let spec: SettingSpec
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var value: SettingValue { model.configs.document.value(spec) }
+    var isSet: Bool { model.configs.document.settings[spec.configKey] != nil }
+
+    func set(_ v: SettingValue?) {
+        model.edit {
+            if let v, let why = spec.problem(with: v) { throw DeckDocument.Problem(why) }
+            try model.configs.update { $0.settings[spec.configKey] = v }
+        }
+    }
+
+    var body: some View {
+        Row(title: spec.title, detail: isSet ? nil : "Default") {
+            HStack {
+                switch (spec.kind, value) {
+                case (.bool, .bool(let b)):
+                    Toggle("", isOn: Binding(get: { b }, set: { set(.bool($0)) })).toggleStyle(.switch).labelsHidden()
+                case (.choice(let options), .text(let t)):
+                    Picker("", selection: Binding(get: { t }, set: { set(.text($0)) })) {
+                        ForEach(options, id: \.self) { Text($0 == "input" ? "Needs you" : $0 == "error" ? "Error" : $0).tag($0) }
+                    }
+                    .labelsHidden().frame(width: 140)
+                case let (.number(range, unit, _), .number(n)):
+                    TextField("", text: $text)
+                        .multilineTextAlignment(.trailing).frame(width: 80).focused($focused)
+                        .onAppear { text = SettingRowFormat.number(n) }
+                        .onChange(of: model.revision) { if !focused { text = SettingRowFormat.number(value.number) } }
+                        .onSubmit { commit(range) }
+                        .onChange(of: focused) { if !focused { commit(range) } }
+                    Text(unit).foregroundStyle(.secondary).frame(width: 64, alignment: .leading)
+                default:
+                    EmptyView()
+                }
+                Button { set(nil) } label: { Image(systemName: "arrow.counterclockwise") }
+                    .buttonStyle(.borderless).help("Back to the default").opacity(isSet ? 1 : 0).disabled(!isSet)
+            }
+        }
+    }
+
+    func commit(_ range: ClosedRange<Double>) {
+        guard let n = Double(text.trimmingCharacters(in: .whitespaces)) else {
+            model.refusal = "\(spec.title): \"\(text)\" is not a number."
+            text = SettingRowFormat.number(value.number)
+            NSSound.beep()
+            return
+        }
+        guard n != value.number else { return }
+        set(.number(n))
+        if model.refusal != nil { text = SettingRowFormat.number(value.number) }
+    }
+}
+
+enum SettingRowFormat {
+    static func number(_ n: Double) -> String { n == n.rounded() ? String(Int(n)) : String(n) }
+}
+
+extension SettingValue {
+    var number: Double { if case .number(let n) = self { return n }; return 0 }
+}
+
+// MARK: shortcuts
+
+struct ShortcutsPane: View {
+    @ObservedObject var model: SettingsModel
+
+    static let titles = [
+        "approve": "Approve", "reject": "Reject", "stop": "Stop", "clear": "Clear the message box (hold Reject)",
+        "dictate": "Dictate (Voice)", "archive": "Archive",
+    ]
+
+    var body: some View {
+        PaneScroll(title: "Shortcuts", model: model) {
+            Text("The keys the deck presses in Claude. Change one when the Claude app changes its shortcut.")
+                .font(.callout).foregroundStyle(.secondary)
+            ForEach(shortcutNames, id: \.self) { name in
+                let own = model.configs.document.shortcuts[name]
+                Row(title: Self.titles[name] ?? name, detail: own == nil ? "Mac default" : nil) {
+                    ShortcutRecorder(model: model, keys: own ?? DeckController.macShortcuts[name] ?? "", custom: own != nil,
+                                     record: { keys in model.edit { try model.configs.update { $0.shortcuts[name] = keys } } },
+                                     reset: { model.edit { try model.configs.update { $0.shortcuts[name] = nil } } })
+                }
+            }
+        }
+    }
+}
+
+// MARK: setup and health
+
+struct HealthPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 2)) { _ in
+            PaneScroll(title: "Setup and health", model: model) {
+                let hook = Health.hook()
+                let access = KeySender.checkAccess(prompt: false)
+                let claude = NSWorkspace.shared.urlForApplication(withBundleIdentifier: KeySender.claudeBundleId) != nil
+                let login = SMAppService.mainApp.status == .enabled
+                check("Pad", ok: model.padStatus == "Pad connected",
+                      detail: model.padStatus + (model.firmware.isEmpty ? "" : ", firmware \(model.firmware)"))
+                check("Accessibility", ok: access,
+                      detail: access ? "Allowed, so the action keys can press keys in Claude."
+                                     : "Not allowed yet: the action keys cannot press keys in Claude.") {
+                    if !access {
+                        Button("Open Privacy & Security") {
+                            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                        }
+                    }
+                }
+                check("Claude Code hook", ok: hook.registered && hook.stateFiles > 0, detail: hookDetail(hook))
+                check("Claude app", ok: claude, detail: claude ? "Installed." : "Not found. Install the Claude desktop app.")
+                check("Start at Login", ok: login, detail: login ? "On." : "Off: start N1 Deck yourself after you log in.") {
+                    Toggle("", isOn: Binding(get: { login }, set: { _ in model.toggleLogin(); model.objectWillChange.send() }))
+                        .toggleStyle(.switch).labelsHidden()
+                }
+                HStack {
+                    Button("Open Config File") { NSWorkspace.shared.open(model.configs.url) }
+                    Button("Open Log") { NSWorkspace.shared.open(DeckPaths.logFile) }
+                }
+                .padding(.top, 4)
+            }
+        }
+    }
+
+    func hookDetail(_ h: Health.Hook) -> String {
+        guard h.registered else { return "Not registered in ~/.claude/settings.json. Run the repo's ./install.sh to add it." }
+        guard let latest = h.latest else { return "Registered, but no session has reported yet." }
+        return "Registered. Latest session report \(latest.formatted(.relative(presentation: .named)))."
+    }
+
+    func check(_ title: String, ok: Bool, detail: String) -> some View {
+        check(title, ok: ok, detail: detail) { EmptyView() }
+    }
+
+    func check<Extra: View>(_ title: String, ok: Bool, detail: String, @ViewBuilder extra: () -> Extra) -> some View {
+        let more = extra()
+        return Row(title: title, detail: detail) {
+            HStack {
+                more
+                Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(ok ? .green : .orange)
+            }
+        }
+    }
+}

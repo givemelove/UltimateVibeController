@@ -23,12 +23,20 @@ reports them, `strip` the three bar regions left to right, then the `knob`. A ke
 own shortcut: `{"action": "approve", "keys": "#{ENTER}"}`. Settings the file leaves out take their
 defaults, and `shortcuts` holds only the ones you change (SendKeys form: # Cmd, ^ Ctrl, % Option, + Shift).
 
-Pick the orientation from the menu bar (Orientation). It changes only the device's orientation,
-never the bindings, and slots stay numbered in reading order as you see the pad. The file stays
-yours to edit: the app picks up a saved change within a couple of seconds. A broken file keeps
-the last good config and the menu says what is wrong and where.
+Settings… (Cmd+,) in the menu opens the settings window. The Pad pane draws the pad turned the way
+it sits, with the faces the pad shows. Click a control to see and change its action and shortcut,
+drag a key onto another to swap them, and switch to Press to try the keys, round buttons and knob
+from the window, with or without the pad plugged in (presses act on Claude exactly like the pad).
+Every change shows on the pad at once and can be undone. The other panes hold the general,
+session, voice and effort settings, Claude's shortcuts, and a Setup and health check list.
+
+Pick the orientation from the menu bar (Orientation) or the General pane. It changes only the device's orientation,
+never the bindings, and slots stay numbered in reading order as you see the pad. The window is the
+way to change the file, but it stays plain JSON: a change saved by hand is picked up within a couple
+of seconds, and a broken file keeps the last good config while the menu says what is wrong and where.
 
 `N1Deck --preview out.png` draws the pad as you see it, without touching the pad.
+`N1Deck --settings-png out.png [pane]` draws the settings window to a file and quits.
 
 The plan and tickets are in the maintainer's issue tracker (spec "Native macOS menu bar app for the deck").
 

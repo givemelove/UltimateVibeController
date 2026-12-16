@@ -19,6 +19,12 @@ final class SettingsModel: ObservableObject {
     @Published var refusal: String?
     /// Bumped when the config changes, so views re-read it.
     @Published private(set) var revision = 0
+    /// The pad as the menu bar shows it, and its firmware once read.
+    @Published var padStatus = ""
+    @Published var firmware = ""
+    /// Set by the app: change the pad's brightness without saving (while a slider drags).
+    var previewBrightness: (Int) -> Void = { _ in }
+    var toggleLogin: () -> Void = {}
     private var shown: [Control: String] = [:]
 
     init(configs: ConfigStore, deck: DeckController, send: @escaping ([PadProtocol.Event]) -> Void) {
@@ -30,10 +36,20 @@ final class SettingsModel: ObservableObject {
 
     enum Pane: String, CaseIterable, Identifiable {
         case pad = "Pad"
+        case general = "General"
+        case sessions = "Sessions"
+        case voice = "Voice and effort"
+        case shortcuts = "Shortcuts"
+        case health = "Setup and health"
         var id: String { rawValue }
         var symbol: String {
             switch self {
             case .pad: return "square.grid.3x3"
+            case .general: return "gearshape"
+            case .sessions: return "rectangle.stack"
+            case .voice: return "mic"
+            case .shortcuts: return "command"
+            case .health: return "stethoscope"
             }
         }
     }
@@ -122,6 +138,11 @@ struct SettingsView: View {
                 }
                 switch model.pane {
                 case .pad: PadPane(model: model)
+                case .general: GeneralPane(model: model)
+                case .sessions: SettingsPane(model: model, groups: ["sessions"])
+                case .voice: SettingsPane(model: model, groups: ["voice", "effort"])
+                case .shortcuts: ShortcutsPane(model: model)
+                case .health: HealthPane(model: model)
                 }
             }
         }
@@ -314,8 +335,6 @@ struct PadCanvas: View {
 
 struct Inspector: View {
     @ObservedObject var model: SettingsModel
-    @State private var recording = false
-    @State private var keyMonitor: Any?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -348,7 +367,6 @@ struct Inspector: View {
             Spacer()
         }
         .padding(16)
-        .onDisappear { stopRecording() }
     }
 
     func where_(_ c: Control) -> String {
@@ -363,47 +381,66 @@ struct Inspector: View {
     @ViewBuilder
     func shortcutRow(_ c: Control, _ spec: KeySpec, _ name: String) -> some View {
         let own = spec.keys
-        let keys = own ?? model.deck.shortcut(name)
         VStack(alignment: .leading, spacing: 8) {
-            Text(recording ? "Press the shortcut…" : SendKeys.display(keys))
-                .font(.system(.title3, design: .rounded).weight(.medium))
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(RoundedRectangle(cornerRadius: 6).fill(recording ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.12)))
             if model.editor.takesShortcut(c) {
-                HStack {
-                    Button(recording ? "Cancel" : "Record") { recording ? stopRecording() : startRecording() }
-                    if own != nil { Button("Use default") { model.edit { try model.editor.setShortcut(nil) } } }
-                }
+                ShortcutRecorder(model: model, keys: own ?? model.deck.shortcut(name), custom: own != nil,
+                                 record: { keys in model.edit { try model.editor.setShortcut(keys) } },
+                                 reset: { model.edit { try model.editor.setShortcut(nil) } })
                 Text(own == nil ? "The \(name) shortcut from Shortcuts settings." : "This key's own shortcut.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
+                Text(SendKeys.display(model.deck.shortcut(name))).font(.system(.title3, design: .rounded).weight(.medium))
                 Text("Round buttons use the \(name) shortcut from Shortcuts settings.")
                     .font(.caption).foregroundStyle(.secondary)
             }
         }
     }
+}
 
-    func startRecording() {
+/// Shows a shortcut, records a new one from the next key press, and resets it.
+struct ShortcutRecorder: View {
+    @ObservedObject var model: SettingsModel
+    let keys: String
+    let custom: Bool
+    let record: (String) -> Void
+    let reset: () -> Void
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(recording ? "Press the shortcut…" : SendKeys.display(keys))
+                .font(.system(.body, design: .rounded).weight(.medium))
+                .frame(minWidth: 120, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 6).fill(recording ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.12)))
+            Button(recording ? "Cancel" : "Record") { recording ? stop() : start() }
+            if custom { Button("Use default", action: reset) }
+        }
+        .onDisappear { stop() }
+    }
+
+    func start() {
         recording = true
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
             MainActor.assumeIsolated {
                 if let keys = SendKeys.record(keyCode: CGKeyCode(e.keyCode), chars: e.charactersIgnoringModifiers ?? "",
                                               flags: CGEventFlags(rawValue: UInt64(e.modifierFlags.rawValue))) {
-                    model.edit { try model.editor.setShortcut(keys) }
+                    record(keys)
                 } else {
                     model.refusal = "That key cannot be sent; try another."
                     NSSound.beep()
                 }
-                stopRecording()
+                stop()
             }
             return nil
         }
     }
 
-    func stopRecording() {
+    func stop() {
         recording = false
-        if let m = keyMonitor { NSEvent.removeMonitor(m) }
-        keyMonitor = nil
+        if let m = monitor { NSEvent.removeMonitor(m) }
+        monitor = nil
     }
 }
 

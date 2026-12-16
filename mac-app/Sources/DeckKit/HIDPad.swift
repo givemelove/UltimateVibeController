@@ -92,6 +92,20 @@ public final class HIDPad {
         onConnect?(conn)
     }
 
+    /// Read the firmware version: a GET_REPORT for input report 0, which only reads. It runs
+    /// off the main thread so a pad that does not answer cannot stall the app.
+    public func readFirmware(_ done: @escaping (String) -> Void) {
+        guard let dev = device else { return }
+        let size = profile.inputReportSize
+        DispatchQueue.global(qos: .utility).async {
+            var buffer = [UInt8](repeating: 0, count: size)
+            var length = CFIndex(size)
+            let rc = IOHIDDeviceGetReport(dev, kIOHIDReportTypeInput, 0, &buffer, &length)
+            let text = rc == kIOReturnSuccess ? Health.firmwareText(Array(buffer.prefix(Int(length)))) : ""
+            DispatchQueue.main.async { done(text) }
+        }
+    }
+
     private func detach(_ dev: IOHIDDevice) {
         guard let current = device, CFEqual(current, dev) else { return }
         log("pad disconnected; waiting for it to come back")
