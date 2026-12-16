@@ -289,7 +289,8 @@ public struct Faces {
     }
 
     /// The Project key. An empty name means all projects.
-    public func project(_ name: String, index: Int, total: Int, needsHere: Int, needsElsewhere: Int, size: Int) -> String {
+    /// tint: the project's own colour, used as the background when a project is chosen.
+    public func project(_ name: String, index: Int, total: Int, needsHere: Int, needsElsewhere: Int, tint: String? = nil, size: Int) -> String {
         let all = name.isEmpty
         let (fg, sub) = dark && all ? ("#e6e7eb", "#a3a6ad") : ("#1c1d21", "#5d6068")
         var inner = Self.icon("folder", 46, 10, 52, fg, 1.8)
@@ -305,7 +306,7 @@ public struct Faces {
             inner += "<rect x=\"12\" y=\"122\" width=\"120\" height=\"17\" rx=\"8.5\" fill=\"\(Self.colors["input"]!)\" opacity=\"0.9\"/>" +
                 "<text x=\"72\" y=\"135\" text-anchor=\"middle\" font-size=\"12\" font-weight=\"700\" fill=\"#111\">+\(needsElsewhere) ELSEWHERE</text>"
         }
-        return Self.frame(inner, bg: all ? (dark ? "#0d0e10" : "#e9eaee") : "#c9b8ff", size: size)
+        return Self.frame(inner, bg: all ? (dark ? "#0d0e10" : "#e9eaee") : (tint ?? "#c9b8ff"), size: size)
     }
 
     /// The Model key. `pending` is a pick the session has not caught up with yet.

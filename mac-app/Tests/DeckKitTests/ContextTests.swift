@@ -162,3 +162,17 @@ final class StatusColourTests: XCTestCase {
         XCTAssertThrowsError(try doc.validate())
     }
 }
+
+final class ProjectKeyTintTests: XCTestCase {
+    func testTheProjectKeyTakesTheProjectsColour() {
+        let f = DeckFixture()
+        f.sessions([("local_a", "working"), ("local_b", "working")])
+        let key = f.map.keys.first { $0.action == .project }!.index
+        _ = f.deck.press(key: key, heldMs: 100) // choose the first project
+        XCTAssertTrue(f.deck.face(forKey: key).contains("#c9b8ff"), "no colours: the usual lilac")
+        f.deck.projectBand = { _ in "#4ade80" }
+        XCTAssertTrue(f.deck.face(forKey: key).contains("#4ade80"))
+        _ = f.deck.press(key: key, heldMs: 900) // back to all projects
+        XCTAssertFalse(f.deck.face(forKey: key).contains("#4ade80"))
+    }
+}
