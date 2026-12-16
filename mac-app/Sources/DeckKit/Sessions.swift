@@ -84,6 +84,9 @@ func base(_ p: String) -> String {
     p.split(whereSeparator: { $0 == "/" || $0 == "\\" }).last.map(String.init) ?? ""
 }
 
+/// Claude's own scratch folders for sessions started without a folder: not projects.
+func isScratch(_ path: String) -> Bool { path.contains("/Application Support/Claude/scratch-workspaces/") }
+
 /// Projects are grouped by folder name.
 func sameProject(_ root: String, _ name: String) -> Bool { base(root).lowercased() == name.lowercased() }
 
@@ -327,14 +330,14 @@ public final class SessionStore {
             if proj[k] == nil { projOrder.append(k) }
             proj[k] = p
         }
-        for r in recs where !r.archived && !r.root.isEmpty {
+        for r in recs where !r.archived && !r.root.isEmpty && !isScratch(r.root) {
             let k = base(r.root).lowercased()
             if let p = proj[k], r.lastActivityAt <= p.lastActivity { continue }
             note(k, Project(root: r.root, name: base(r.root), lastActivity: r.lastActivityAt))
         }
-        for h in snap.hooks {
+        for h in snap.hooks where h.state != "ended" {
             let root = projectRoot(h.cwd)
-            if root.isEmpty || byId[h.key] != nil { continue }
+            if root.isEmpty || byId[h.key] != nil || isScratch(root) { continue }
             let k = base(root).lowercased()
             if let p = proj[k], h.at <= p.lastActivity { continue }
             note(k, Project(root: root, name: base(root), lastActivity: h.at))
