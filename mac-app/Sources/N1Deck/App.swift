@@ -72,7 +72,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         for (name, sleep) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
             dist.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.setAsleep(sleep) } }
         }
-        UNUserNotificationCenter.current().delegate = self
+        if Self.bundled { UNUserNotificationCenter.current().delegate = self }
         // A trial build in another folder (N1DECK_DIR) does not ask for Accessibility.
         let trial = ProcessInfo.processInfo.environment["N1DECK_DIR"] != nil
         if !KeySender.checkAccess(prompt: !trial) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
@@ -308,6 +308,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
     }
     @objc private func openLog() { NSWorkspace.shared.open(DeckPaths.logFile) }
 
+    /// Notifications need the app bundle; a bare trial binary has none.
+    static let bundled = Bundle.main.bundleURL.pathExtension == "app"
+
     /// Dark while the display sleeps or the Mac is locked; everything redrawn on wake.
     private func setAsleep(_ on: Bool) {
         guard on != asleep else { return }
@@ -342,7 +345,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
            configs.profile.name != DeckDocument.claudeProfile, configs.document.profileIndex(named: DeckDocument.claudeProfile) != nil {
             setProfile(DeckDocument.claudeProfile)
         }
-        guard configs.document.value(SettingSpec.named("notify")!) == .bool(true) else { return }
+        guard Self.bundled, configs.document.value(SettingSpec.named("notify")!) == .bool(true) else { return }
         for s in fresh {
             let content = UNMutableNotificationContent()
             content.title = s.state == .error ? "A session hit an error" : "A session needs you"
@@ -394,7 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         deck.setKeyMap(configs.keyMap)
         sentBrightness = nil
         applyBrightness()
-        if configs.document.value(SettingSpec.named("notify")!) == .bool(true), !askedToNotify {
+        if Self.bundled, configs.document.value(SettingSpec.named("notify")!) == .bool(true), !askedToNotify {
             askedToNotify = true
             UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [log] ok, _ in log("notifications \(ok ? "allowed" : "not allowed")") }
         }
