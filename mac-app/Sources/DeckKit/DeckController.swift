@@ -13,6 +13,16 @@ public enum DeckAction: Equatable {
     case type(String, enter: Bool)
     /// Wait before the next action (seconds).
     case pause(Double)
+    /// Press keys in whatever app is in front.
+    case frontKeys(String)
+    /// Type text in whatever app is in front, then Enter if asked.
+    case frontType(String, enter: Bool)
+    /// Open an app, a URL or a folder.
+    case openItem(String)
+    /// Run a shortcut from the Shortcuts app.
+    case runShortcut(String)
+    /// Run a script file; flash the key red if it fails.
+    case runScript(String, key: Int?)
 }
 
 public final class DeckController {
@@ -136,6 +146,7 @@ public final class DeckController {
             return faces.project(name, index: max(0, i), total: store.projects.count,
                                  needsHere: store.needsMe().count, needsElsewhere: store.needsMe(inProject: false).count, size: px)
         case .blank: return faces.blank(size: px)
+        case .custom: return faces.command(k.command?.kind.rawValue ?? "", label: k.command?.label ?? "", size: px)
         }
     }
 
@@ -167,12 +178,16 @@ public final class DeckController {
 
     func ok(_ i: Int) { flash[i] = (true, now().addingTimeInterval(0.35)) }
     func alert(_ i: Int) { flash[i] = (false, now().addingTimeInterval(0.5)) }
+    /// Something a key started failed later (a script): flash it red.
+    public func failed(key i: Int) { alert(i) }
 
     /// A grid key was released after being held for heldMs. Returns what the app should do.
     public func press(key index: Int, heldMs: Double) -> [DeckAction] {
         let k = keyMap.keys[index]
         let long = heldMs > Self.holdMs
         var out: [DeckAction] = []
+        // A hold action set on the key wins over the action's own hold.
+        if long, let hold = k.hold { ok(index); return hold.actions(key: index) }
         switch k.action {
         case .slot:
             let s = session(onKey: k)
@@ -210,6 +225,8 @@ public final class DeckController {
         case .project:
             if long { store.clearProject() } else { store.cycleProject() }
             page = 0
+        case .custom:
+            if let c = k.command { out += c.actions(key: index); ok(index) }
         default:
             break
         }
@@ -219,7 +236,11 @@ public final class DeckController {
     /// A round button was released after being held for heldMs.
     public func press(round index: Int, heldMs: Double) -> [DeckAction] {
         guard index < keyMap.round.count else { return [] }
-        return control(keyMap.round[index], keys: nil, long: heldMs > Self.holdMs, flashIndex: nil)
+        let spec = keyMap.round[index]
+        let long = heldMs > Self.holdMs
+        if long, let hold = spec.hold { return hold.actions(key: nil) }
+        if spec.action == .custom { return spec.command?.actions(key: nil) ?? [] }
+        return control(spec.action, keys: spec.keys, long: long, flashIndex: nil)
     }
 
     /// Keys that can sit on the grid or on a round button.

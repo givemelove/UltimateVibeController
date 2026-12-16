@@ -92,7 +92,7 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(s.device.orientation, .knobRight)
         XCTAssertEqual(s.device.id, DeckDocument.unknownSerial)
         XCTAssertEqual(s.page.keys.map(\.action), Layout.nodeGrid.flatMap { $0 })
-        XCTAssertEqual(s.page.round, [.voice, .stop])
+        XCTAssertEqual(s.page.round.map(\.action), [.voice, .stop])
         XCTAssertEqual(s.page.strip, [.voice, .stop, .effort])
         XCTAssertEqual(s.page.knob, .effort)
         XCTAssertEqual(s.profile.keyTheme, "dark")
@@ -123,9 +123,9 @@ final class ConfigTests: XCTestCase {
         let text = String(decoding: doc.json(), as: UTF8.self)
         // One row of keys per line, as the upright pad.
         XCTAssertTrue(text.contains(#""slot", "slot", "slot""#), text)
-        XCTAssertTrue(text.contains(#""version": 1"#))
+        XCTAssertTrue(text.contains(#""version": 2"#))
         XCTAssertTrue(text.contains(#""windowHours": 2.5"#))
-        XCTAssertTrue(text.contains(##"{"action": "approve", "keys": "#{ENTER}"}"##))
+        XCTAssertTrue(text.contains(##"{"action":"approve","keys":"#{ENTER}"}"##))
     }
 
     func testBrokenFilesNameWhatIsWrong() {
@@ -200,7 +200,7 @@ final class ConfigTests: XCTestCase {
                       config: ##"{"windowHours":0,"brightness":300,"shortcuts":{"stop":"{NOPE}","approve":"#{ENTER}"}}"##)
         XCTAssertNil(s.problem)
         XCTAssertNil(s.page.keys[1].keys)
-        XCTAssertEqual(s.page.round, [.voice, .blank])
+        XCTAssertEqual(s.page.round.map(\.action), [.voice, .blank])
         XCTAssertEqual(s.page.strip, [.blank, .blank, .blank])
         XCTAssertNil(s.document.settings["windowHours"])
         XCTAssertEqual(s.device.brightness, 100)

@@ -39,6 +39,13 @@ public final class ConfigStore {
             document = doc
             lastWritten = data
             lastModified = Self.modified(url)
+            // An older version: keep it once as deck.v<N>.json, then save in the current format.
+            if let old = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["version"] as? Int, old < DeckDocument.currentVersion {
+                let keep = url.deletingLastPathComponent().appendingPathComponent("deck.v\(old).json")
+                if !FileManager.default.fileExists(atPath: keep.path) { try? data.write(to: keep) }
+                log("upgraded deck.json from version \(old); kept the old file as \(keep.lastPathComponent)")
+                save()
+            }
         } else {
             document = fromV01()
             if exists { reload() } else { save() }

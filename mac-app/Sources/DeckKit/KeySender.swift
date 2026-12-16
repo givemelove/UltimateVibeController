@@ -134,17 +134,18 @@ public final class KeySender {
         return AXIsProcessTrustedWithOptions(opts)
     }
 
-    public func keys(_ keys: String) {
+    /// Press keys in Claude, or in the app in front when the binding says so.
+    public func keys(_ keys: String, toFront: Bool = false) {
         let strokes: [KeyStroke]
         do { strokes = try SendKeys.parse(keys) } catch { log("\(error)"); return }
         queue.async { [self] in
-            guard focusClaude() else { return }
+            guard toFront || focusClaude() else { return }
             for s in strokes {
                 switch s {
                 case .wait(let t): Thread.sleep(forTimeInterval: t)
                 case .key(let code, let flags):
-                    // Never press keys in another app: Cmd+A then Backspace would clear its text.
-                    guard claudeInFront() else { log("Claude lost focus; stopped sending \(keys)"); return }
+                    // Never press keys meant for Claude in another app: Cmd+A then Backspace would clear its text.
+                    guard toFront || claudeInFront() else { log("Claude lost focus; stopped sending \(keys)"); return }
                     post(code, flags)
                 }
             }
@@ -156,12 +157,12 @@ public final class KeySender {
         queue.async { Thread.sleep(forTimeInterval: seconds) }
     }
 
-    public func type(_ text: String, enter: Bool) {
+    public func type(_ text: String, enter: Bool, toFront: Bool = false) {
         queue.async { [self] in
-            guard focusClaude() else { return }
+            guard toFront || focusClaude() else { return }
             // Unicode events type the text whatever the keyboard layout, one character each.
             for ch in text {
-                guard claudeInFront() else { log("Claude lost focus; stopped typing"); return }
+                guard toFront || claudeInFront() else { log("Claude lost focus; stopped typing"); return }
                 let chunk = Array(String(ch).utf16)
                 for down in [true, false] {
                     guard let e = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: down) else { continue }
@@ -173,7 +174,7 @@ public final class KeySender {
             }
             if enter {
                 Thread.sleep(forTimeInterval: 0.12)
-                guard claudeInFront() else { log("Claude lost focus; did not press Enter"); return }
+                guard toFront || claudeInFront() else { log("Claude lost focus; did not press Enter"); return }
                 post(SendKeys.named["ENTER"]!, [])
             }
         }

@@ -57,7 +57,7 @@ final class EditorTests: XCTestCase {
     func testSelectionAndTheActionsOffered() {
         editor.select(at: center(.round(1), .knobRight))
         XCTAssertEqual(editor.selection, .round(1))
-        XCTAssertEqual(editor.actions(for: .round(1)), [.voice, .stop, .reject, .effort, .blank])
+        XCTAssertEqual(editor.actions(for: .round(1)), [.voice, .stop, .reject, .effort, .custom, .blank])
         XCTAssertEqual(editor.actions(for: .knob), [.effort])
         XCTAssertEqual(editor.actions(for: .key(3)), Action.allCases)
         editor.select(at: CGPoint(x: -5, y: -5))

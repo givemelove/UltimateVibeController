@@ -184,7 +184,7 @@ struct PadPane: View {
             .padding(16)
             Divider()
             Inspector(model: model)
-                .frame(width: 270)
+                .frame(width: 300)
         }
     }
 }
@@ -350,24 +350,78 @@ struct PadCanvas: View {
 struct Inspector: View {
     @ObservedObject var model: SettingsModel
 
+    /// One entry in the action menu: a built-in action or a kind of general action.
+    enum Choice: Hashable {
+        case action(Action)
+        case general(Command.Kind)
+    }
+
+    func choice(_ spec: KeySpec) -> Choice {
+        spec.action == .custom ? .general(spec.command?.kind ?? .shortcut) : .action(spec.action)
+    }
+
+    func choose(_ c: Choice) {
+        switch c {
+        case .action(let a): model.edit { try model.editor.setAction(a) }
+        case .general(.script):
+            guard let path = pickScript() else { return }
+            model.edit { try model.editor.setCommand(.script(path)) }
+        case .general(let k): model.edit { try model.editor.setCommand(k.starter) }
+        }
+    }
+
+    func pickScript() -> String? {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.message = "Choose an executable or AppleScript file"
+        NSApp.activate(ignoringOtherApps: true)
+        return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+
     var body: some View {
+        ScrollView {
         VStack(alignment: .leading, spacing: 14) {
             if let c = model.editor.selection {
                 let spec = model.editor.binding(c)
                 Text(c.title).font(.title2.weight(.semibold))
                 Text(where_(c)).font(.callout).foregroundStyle(.secondary)
                 Divider()
-                Text("Action").font(.headline)
-                Picker("", selection: Binding(get: { spec.action }, set: { a in model.edit { try model.editor.setAction(a) } })) {
-                    ForEach(model.editor.actions(for: c), id: \.self) { a in Text(a.title).tag(a) }
+                Text(model.editor.takesHold(c) ? "Tap" : "Action").font(.headline)
+                Picker("", selection: Binding(get: { choice(spec) }, set: choose)) {
+                    Section("Claude") {
+                        ForEach(model.editor.actions(for: c).filter { $0 != .custom }, id: \.self) { a in Text(a.title).tag(Choice.action(a)) }
+                    }
+                    if model.editor.actions(for: c).contains(.custom) {
+                        Section("General") {
+                            ForEach(Command.Kind.allCases.filter { $0 != .wait }, id: \.self) { k in Text(k.title).tag(Choice.general(k)) }
+                        }
+                    }
                 }
                 .labelsHidden()
-                Text(spec.action.summary(on: c.kind)).font(.callout).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if spec.action == .custom, let command = spec.command {
+                    CommandEditor(model: model, command: command) { new in model.edit { try model.editor.setCommand(new) } }
+                } else {
+                    Text(spec.action.summary(on: c.kind)).font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if let name = spec.action.shortcutName, c.kind == .key || c.kind == .round {
                     Divider()
                     Text("Shortcut").font(.headline)
                     shortcutRow(c, spec, name)
+                }
+                if model.editor.takesHold(c) {
+                    Divider()
+                    Text("Hold").font(.headline)
+                    Picker("", selection: Binding(get: { spec.hold?.kind }, set: { k in
+                        model.edit { try model.editor.setHold(k.map { $0 == .script ? (pickScript().map(Command.script) ?? spec.hold ?? $0.starter) : $0.starter }) }
+                    })) {
+                        Text(spec.action == .custom || spec.action == .blank ? "Nothing" : "The action's own hold").tag(Command.Kind?.none)
+                        ForEach(Command.Kind.allCases.filter { $0 != .wait }, id: \.self) { k in Text(k.title).tag(Command.Kind?.some(k)) }
+                    }
+                    .labelsHidden()
+                    if let hold = spec.hold {
+                        CommandEditor(model: model, command: hold) { new in model.edit { try model.editor.setHold(new) } }
+                    }
                 }
             } else {
                 Text("Select a control").font(.title2.weight(.semibold))
@@ -381,6 +435,7 @@ struct Inspector: View {
             Spacer()
         }
         .padding(16)
+        }
     }
 
     func where_(_ c: Control) -> String {
@@ -477,6 +532,7 @@ extension Action {
         case .effort: return "Effort"
         case .voice: return "Voice"
         case .blank: return "Nothing"
+        case .custom: return "General action"
         }
     }
 
@@ -504,6 +560,7 @@ extension Action {
         case .effort: return kind == .knob ? "Turn to pick the effort level; it applies after a pause or on a press." : "Applies the effort level the knob picked."
         case .voice: return "Starts dictation. Press again to send, hold to send with more time."
         case .blank: return "Does nothing."
+        case .custom: return "Runs the general action below."
         }
     }
 }

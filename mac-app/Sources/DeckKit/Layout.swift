@@ -43,6 +43,8 @@ public enum Orientation: String, CaseIterable, Codable {
 
 public enum Action: String, CaseIterable {
     case slot, new, approve, reject, stop, archive, compact, model, next, project, page, effort, voice, blank
+    /// A general action: the binding's command says what it does.
+    case custom
 }
 
 /// One key in the layout file: an action name, or an object with an action and a shortcut.
@@ -50,7 +52,12 @@ public struct KeySpec: Equatable {
     public var action: Action
     /// Keys to send instead of the action's usual shortcut, in SendKeys form (# Cmd, ^ Ctrl, % Option, + Shift).
     public var keys: String?
-    public init(_ action: Action, keys: String? = nil) { self.action = action; self.keys = keys }
+    /// What a custom key does.
+    public var command: Command?
+    /// What a hold does instead of the action's own hold.
+    public var hold: Command?
+    public init(_ action: Action, keys: String? = nil, hold: Command? = nil) { self.action = action; self.keys = keys; self.hold = hold }
+    public init(_ command: Command, hold: Command? = nil) { action = .custom; self.command = command; self.hold = hold }
 }
 
 public struct Layout: Equatable {
@@ -58,11 +65,11 @@ public struct Layout: Equatable {
     /// Rows as you see the pad.
     public var grid: [[KeySpec]]
     /// The round buttons, in the order the pad reports them.
-    public var round: [Action]
+    public var round: [KeySpec]
     /// The small screens on the top strip, left to right on the pad.
     public var strip: [Action]
 
-    public init(orientation: Orientation, grid: [[KeySpec]], round: [Action], strip: [Action]) {
+    public init(orientation: Orientation, grid: [[KeySpec]], round: [KeySpec], strip: [Action]) {
         self.orientation = orientation; self.grid = grid; self.round = round; self.strip = strip
     }
 
@@ -87,7 +94,7 @@ public struct Layout: Equatable {
         let rotate = config.int("rotate") ?? 0
         let orientation = Orientation(turns: 4 - (rotate / 90) % 4)
         let upright = Layout(orientation: .knobTop, grid: nodeGrid.map { $0.map { KeySpec($0) } },
-                             round: [.voice, .stop], strip: [.voice, .stop, .effort])
+                             round: [KeySpec(.voice), KeySpec(.stop)], strip: [.voice, .stop, .effort])
         return upright.turned(to: orientation, profile: profile)
     }
 
@@ -129,7 +136,7 @@ public struct Layout: Equatable {
                 let s = orientation.seen(row: r, col: c, rows: profile.rows, cols: profile.cols)
                 let spec = grid[s.row][s.col]
                 keys.append(KeyMap.Key(index: keys.count, action: spec.action, keys: spec.keys,
-                                       slot: slotNumber["\(s.row),\(s.col)"]))
+                                       slot: slotNumber["\(s.row),\(s.col)"], command: spec.command, hold: spec.hold))
             }
         }
         guard round.count <= profile.roundIds.count else {
@@ -158,7 +165,7 @@ public struct Layout: Equatable {
           "grid": [
         \(rows)
           ],
-          "round": \(str(round.map(\.rawValue))),
+          "round": \(str(round.map(\.action.rawValue))),
           "strip": \(str(strip.map(\.rawValue)))
         }
 
@@ -191,7 +198,7 @@ public struct Layout: Equatable {
                 return KeySpec(try action(v, at))
             }
         }
-        let round = try (obj["round"] as? [Any] ?? ["voice", "stop"]).map { try action($0, "round") }
+        let round = try (obj["round"] as? [Any] ?? ["voice", "stop"]).map { KeySpec(try action($0, "round")) }
         let strip = try (obj["strip"] as? [Any] ?? ["voice", "stop", "effort"]).map { try action($0, "strip") }
         return Layout(orientation: orientation, grid: grid, round: round, strip: strip)
     }
@@ -206,10 +213,12 @@ public struct KeyMap: Equatable {
         public var keys: String?
         /// The slot number on a page (0-based), for slot keys.
         public var slot: Int?
+        public var command: Command? = nil
+        public var hold: Command? = nil
     }
     public var keys: [Key]
     public var slotsPerPage: Int
-    public var round: [Action]
+    public var round: [KeySpec]
     public var strip: [Action]
     /// Quarter turns clockwise to apply to every image.
     public var imageTurns: Int

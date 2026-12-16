@@ -41,7 +41,7 @@ public extension Action {
     static func allowed(on kind: Control.Kind) -> [Action] {
         switch kind {
         case .key: return Action.allCases
-        case .round: return [.voice, .stop, .reject, .effort, .blank]
+        case .round: return [.voice, .stop, .reject, .effort, .custom, .blank]
         case .strip: return [.voice, .stop, .effort, .blank]
         case .knob: return [.effort]
         }
@@ -64,28 +64,28 @@ public extension Action {
 public struct DeckPage: Equatable {
     /// Grid keys, row by row from the top left of the upright pad.
     public var keys: [KeySpec]
-    public var round: [Action]
+    public var round: [KeySpec]
     public var strip: [Action]
     public var knob: Action
 
-    public init(keys: [KeySpec], round: [Action], strip: [Action], knob: Action = .effort) {
+    public init(keys: [KeySpec], round: [KeySpec], strip: [Action], knob: Action = .effort) {
         self.keys = keys; self.round = round; self.strip = strip; self.knob = knob
     }
 
     public func binding(_ c: Control) -> KeySpec? {
         switch c {
         case .key(let i): return i < keys.count ? keys[i] : nil
-        case .round(let i): return i < round.count ? KeySpec(round[i]) : nil
+        case .round(let i): return i < round.count ? round[i] : nil
         case .strip(let i): return i < strip.count ? KeySpec(strip[i]) : nil
         case .knob: return KeySpec(knob)
         }
     }
 
-    /// Set a control's binding. Round buttons, strip regions and the knob keep no shortcut.
+    /// Set a control's binding. Strip regions and the knob keep only the action.
     public mutating func set(_ c: Control, _ spec: KeySpec) {
         switch c {
         case .key(let i): keys[i] = spec
-        case .round(let i): round[i] = spec.action
+        case .round(let i): round[i] = spec
         case .strip(let i): strip[i] = spec.action
         case .knob: knob = spec.action
         }
@@ -226,7 +226,8 @@ public let shortcutNames = ["approve", "reject", "stop", "clear", "dictate", "ar
 // MARK: the document
 
 public struct DeckDocument: Equatable {
-    public static let currentVersion = 1
+    /// 2 added general actions and hold actions. A version 1 file reads as it always did.
+    public static let currentVersion = 2
     /// The device key for a pad that reports no USB serial number (the N1 reports none).
     public static let unknownSerial = "n1"
 
@@ -305,14 +306,14 @@ public struct DeckDocument: Equatable {
         let upright = seen.turned(to: .knobTop, profile: base)
         // v0.1 let some things through that do nothing; leave them out so the document is valid.
         func fit(_ list: [Action], _ kind: Control.Kind, _ count: Int) -> [Action] {
-            let kept = list.prefix(count).map { Action.allowed(on: kind).contains($0) ? $0 : .blank }
+            let kept = list.prefix(count).map { Action.allowed(on: kind).contains($0) && $0 != .custom ? $0 : .blank }
             return kept + Array(repeating: .blank, count: count - kept.count)
         }
         let keys = upright.grid.flatMap { $0 }.map { k -> KeySpec in
             guard let keys = k.keys, k.action.shortcutName != nil, (try? SendKeys.parse(keys)) != nil, !keys.isEmpty else { return KeySpec(k.action) }
             return k
         }
-        let page = DeckPage(keys: keys, round: fit(upright.round, .round, base.roundIds.count),
+        let page = DeckPage(keys: keys, round: fit(upright.round.map(\.action), .round, base.roundIds.count).map { KeySpec($0) },
                             strip: fit(upright.strip, .strip, base.stripCount))
         let theme = config.string("keyTheme") == "dark" ? "dark" : "light"
         let profile = DeckProfile(name: "Claude Code", keyTheme: theme, pages: [page])
@@ -380,7 +381,7 @@ public struct DeckDocument: Equatable {
         guard page.round.count == base.roundIds.count else { throw Problem("\(at): round must list \(base.roundIds.count) buttons, not \(page.round.count)") }
         guard page.strip.count == base.stripCount else { throw Problem("\(at): strip must list \(base.stripCount) regions, not \(page.strip.count)") }
         var controls: [(Control, KeySpec)] = page.keys.enumerated().map { (.key($0), $1) }
-        controls += page.round.enumerated().map { (.round($0), KeySpec($1)) }
+        controls += page.round.enumerated().map { (.round($0), $1) }
         controls += page.strip.enumerated().map { (.strip($0), KeySpec($1)) }
         controls.append((.knob, KeySpec(page.knob)))
         for (c, spec) in controls {
@@ -388,11 +389,22 @@ public struct DeckDocument: Equatable {
             guard allowed.contains(spec.action) else {
                 throw Problem("\(at), \(c.title.lowercased()): \(spec.action.rawValue) does nothing there; use one of \(allowed.map(\.rawValue).joined(separator: ", "))")
             }
+            let where_ = "\(at), \(c.title.lowercased())"
             if let keys = spec.keys {
                 guard spec.action.shortcutName != nil else {
-                    throw Problem("\(at), \(c.title.lowercased()): \(spec.action.rawValue) sends no shortcut, so it takes no keys")
+                    throw Problem("\(where_): \(spec.action.rawValue) sends no shortcut, so it takes no keys")
                 }
-                try Self.checkKeys(keys, at: "\(at), \(c.title.lowercased())")
+                try Self.checkKeys(keys, at: where_)
+            }
+            if spec.action == .custom {
+                guard let command = spec.command else { throw Problem("\(where_): a custom key needs something to do") }
+                if let why = command.problem() { throw Problem("\(where_): \(why)") }
+            } else if spec.command != nil {
+                throw Problem("\(where_): \(spec.action.rawValue) is a built-in action and takes no command")
+            }
+            if let hold = spec.hold {
+                guard c.kind == .key || c.kind == .round else { throw Problem("\(where_): only keys and round buttons take a hold action") }
+                if let why = hold.problem() { throw Problem("\(where_), hold: \(why)") }
             }
         }
     }
@@ -412,7 +424,11 @@ extension DeckDocument {
             String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]), encoding: .utf8)!
         }
         func spec(_ k: KeySpec) -> String {
-            k.keys == nil ? str(k.action.rawValue) : "{\"action\": \(str(k.action.rawValue)), \"keys\": \(str(k.keys!))}"
+            if k.keys == nil, k.hold == nil, k.action != .custom { return str(k.action.rawValue) }
+            var o: [String: Any] = k.action == .custom ? (k.command?.json ?? [:]) : ["action": k.action.rawValue]
+            if let keys = k.keys { o["keys"] = keys }
+            if let hold = k.hold { o["hold"] = hold.json }
+            return str(o)
         }
         func object(_ pairs: [(String, String)], indent: String) -> String {
             guard !pairs.isEmpty else { return "{}" }
@@ -442,7 +458,7 @@ extension DeckDocument {
                 }
                 return object([
                     ("keys", list(rows, indent: "          ")),
-                    ("round", "[" + page.round.map { str($0.rawValue) }.joined(separator: ", ") + "]"),
+                    ("round", "[" + page.round.map(spec).joined(separator: ", ") + "]"),
                     ("strip", "[" + page.strip.map { str($0.rawValue) }.joined(separator: ", ") + "]"),
                     ("knob", str(page.knob.rawValue)),
                 ], indent: "        ")
@@ -483,7 +499,7 @@ extension DeckDocument {
         let r = try Reader(top, at: "deck.json")
         try r.only(["version", "devices", "profiles", "settings"])
         let version = try r.int("version")
-        guard version == currentVersion else { throw Problem("deck.json version \(version) is not one this app reads (\(currentVersion))") }
+        guard (1...currentVersion).contains(version) else { throw Problem("deck.json version \(version) is not one this app reads (\(currentVersion))") }
 
         let devices = try r.list("devices").map { d -> DeckDevice in
             try d.only(["id", "name", "model", "orientation", "brightness", "color", "profile", "keyPx", "stripPx", "slotScheme", "modeByte"])
@@ -505,7 +521,7 @@ extension DeckDocument {
                 let raw = try g.array("keys")
                 let flat: [Any] = raw.allSatisfy({ $0 is [Any] }) ? raw.flatMap { $0 as! [Any] } : raw
                 let keys = try flat.enumerated().map { i, v in try spec(v, at: "\(g.at).keys, key \(i + 1)") }
-                let round = try g.array("round").enumerated().map { i, v in try action(v, at: "\(g.at).round, button \(i + 1)") }
+                let round = try g.array("round").enumerated().map { i, v in try spec(v, at: "\(g.at).round, button \(i + 1)") }
                 let strip = try g.array("strip").enumerated().map { i, v in try action(v, at: "\(g.at).strip, region \(i + 1)") }
                 let knob = try g.value("knob").map { try action($0, at: "\(g.at).knob") } ?? .effort
                 return DeckPage(keys: keys, round: round, strip: strip, knob: knob)
@@ -544,9 +560,8 @@ extension DeckDocument {
                 }
             }
         }
-        var doc = DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
-        doc.version = version
-        return doc
+        // An older file is read as it is and saved as the current version.
+        return DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
     }
 
     static func isBool(_ v: Any) -> Bool {
@@ -556,17 +571,29 @@ extension DeckDocument {
 
     static func action(_ v: Any, at: String) throws -> Action {
         if v is NSNull { return .blank }
-        guard let s = v as? String, let a = Action(rawValue: s) else {
-            throw Problem("\(at): unknown action \(v); use one of \(Action.allCases.map(\.rawValue).joined(separator: ", "))")
+        guard let s = v as? String, let a = Action(rawValue: s), a != .custom else {
+            throw Problem("\(at): unknown action \(v); use one of \(Action.allCases.filter { $0 != .custom }.map(\.rawValue).joined(separator: ", "))")
         }
         return a
     }
 
+    /// A key: an action name, or an object with an action (and keys), or a general action's
+    /// fields; either may carry a hold action.
     static func spec(_ v: Any, at: String) throws -> KeySpec {
         guard let o = v as? [String: Any] else { return KeySpec(try action(v, at: at)) }
-        if let extra = o.keys.first(where: { !["action", "keys"].contains($0) }) { throw Problem("\(at): unknown key \(extra); a key takes action and keys") }
+        if let extra = o.keys.sorted().first(where: { !(["action", "keys", "hold"] + Command.keys).contains($0) }) {
+            throw Problem("\(at): unknown key \(extra)")
+        }
         guard o["keys"] == nil || o["keys"] is String else { throw Problem("\(at): keys must be text in SendKeys form") }
-        return KeySpec(try action(o["action"] ?? NSNull(), at: at), keys: o["keys"] as? String)
+        var hold: Command?
+        if let h = o["hold"] {
+            guard let ho = h as? [String: Any], let c = try Command.parse(ho, at: "\(at), hold") else {
+                throw Problem("\(at): hold must be an action such as {\"text\": \"/compact\", \"enter\": true}")
+            }
+            hold = c
+        }
+        if o["action"] == nil, let command = try Command.parse(o, at: at) { return KeySpec(command, hold: hold) }
+        return KeySpec(try action(o["action"] ?? NSNull(), at: at), keys: o["keys"] as? String, hold: hold)
     }
 
     /// Walks the parsed JSON, keeping track of where it is for messages.

@@ -24,24 +24,46 @@ public final class PadEditor {
     /// The actions this control can be set to.
     public func actions(for c: Control) -> [Action] { Action.allowed(on: c.kind) }
 
-    /// Only grid keys take their own shortcut, and only for actions that send one.
+    /// Keys and round buttons take their own shortcut, for actions that send one.
     public func takesShortcut(_ c: Control) -> Bool {
-        c.kind == .key && binding(c).action.shortcutName != nil
+        (c.kind == .key || c.kind == .round) && binding(c).action.shortcutName != nil
     }
+
+    /// Keys and round buttons take a hold action.
+    public func takesHold(_ c: Control) -> Bool { c.kind == .key || c.kind == .round }
 
     /// Click in edit mode: select the control (or nothing).
     public func select(at p: CGPoint) { selection = control(at: p) }
 
-    /// Set the selected control's action. A shortcut set for the old action is dropped.
+    /// Set the selected control's action. A shortcut set for the old action is dropped; a hold
+    /// action stays.
     public func setAction(_ a: Action) throws {
+        guard let c = selection, a != .custom else { return }
+        let hold = binding(c).hold
+        try store.updatePage { $0.set(c, KeySpec(a, hold: hold)) }
+    }
+
+    /// Make the selected control run a general action.
+    public func setCommand(_ command: Command) throws {
         guard let c = selection else { return }
-        try store.updatePage { $0.set(c, KeySpec(a)) }
+        let hold = binding(c).hold
+        try store.updatePage { $0.set(c, KeySpec(command, hold: hold)) }
+    }
+
+    /// Set what holding the selected control does, or nil for the action's own hold.
+    public func setHold(_ command: Command?) throws {
+        guard let c = selection else { return }
+        guard takesHold(c) else { throw DeckDocument.Problem("only keys and round buttons take a hold action") }
+        var spec = binding(c)
+        spec.hold = command
+        try store.updatePage { $0.set(c, spec) }
     }
 
     /// Set the selected key's own shortcut, or nil for the action's usual one.
     public func setShortcut(_ keys: String?) throws {
         guard let c = selection else { return }
-        let spec = KeySpec(binding(c).action, keys: keys)
+        var spec = binding(c)
+        spec.keys = keys
         try store.updatePage { $0.set(c, spec) }
     }
 
