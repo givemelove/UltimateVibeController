@@ -33,10 +33,13 @@ public struct Faces {
     static let U = 144
     public static let fontFamily = "Helvetica Neue"
 
-    public static let colors: [String: String] = [
+    public static let defaultColors: [String: String] = [
         "idle": "#c7c9d1", "working": "#3b82f6", "done": "#22c55e", "input": "#f5b014",
         "error": "#ef4444", "seen": "#8b8f99", "empty": "#2a2c31",
     ]
+    /// The status colours in use: the defaults with the ones you chose on top.
+    nonisolated(unsafe) public private(set) static var colors = defaultColors
+    public static func setStatusColors(_ overrides: [String: String]) { colors = defaultColors.merging(overrides) { $1 } }
     public static func color(_ s: SessionState) -> String { colors[s.rawValue]! }
     static let labels: [SessionState: String] = [
         .idle: "idle", .working: "working", .done: "done", .input: "needs you", .error: "error", .seen: "seen",

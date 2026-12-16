@@ -119,8 +119,9 @@ struct SettingsPane: View {
             ForEach(SettingSpec.all.filter { groups.contains($0.group) }, id: \.configKey) { spec in
                 SettingRow(model: model, spec: spec)
             }
-            if groups == ["sessions"], model.configs.document.value(SettingSpec.named("projectColors")!) == .bool(true) {
-                ProjectColors(model: model)
+            if groups == ["sessions"] {
+                StatusColors(model: model)
+                if model.configs.document.value(SettingSpec.named("projectColors")!) == .bool(true) { ProjectColors(model: model) }
             }
         }
     }
@@ -368,5 +369,36 @@ struct AppRulesPane: View {
         let name = FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
         let profile = model.configs.profile.name
         model.edit { try model.configs.update { $0.appRules.append(.init(app: id, name: name, profile: profile)) } }
+    }
+}
+
+/// The colours for each session state, on slots, the Needs you key and board counts.
+struct StatusColors: View {
+    @ObservedObject var model: SettingsModel
+
+    static let states: [(SessionState, String)] = [
+        (.working, "Working"), (.input, "Needs you"), (.error, "Error"), (.done, "Done"), (.seen, "Done and seen"), (.idle, "Idle"),
+    ]
+
+    var body: some View {
+        let doc = model.configs.document
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Status colours").font(.headline)
+            ForEach(Self.states, id: \.0) { state, title in
+                let hex = doc.statusColors[state.rawValue] ?? Faces.defaultColors[state.rawValue]!
+                HStack {
+                    Circle().fill(Color(nsColor: FaceArtColor.ns(hex))).frame(width: 12, height: 12)
+                    Text(title)
+                    Spacer()
+                    ColorPicker("", selection: Binding(get: { Color(nsColor: FaceArtColor.ns(hex)) }, set: { c in
+                        model.edit { try model.configs.update { $0.statusColors[state.rawValue] = FaceArtColor.hex(NSColor(c)) } }
+                    }), supportsOpacity: false).labelsHidden()
+                    Button { model.edit { try model.configs.update { $0.statusColors[state.rawValue] = nil } } } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.borderless).help("Back to the default colour")
+                        .opacity(doc.statusColors[state.rawValue] == nil ? 0 : 1)
+                }
+            }
+        }
+        .padding(.bottom, 8)
     }
 }

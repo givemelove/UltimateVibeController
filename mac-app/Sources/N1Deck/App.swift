@@ -402,6 +402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUser
         deck.apply(config: config)
         deck.profileName = configs.profile.name
         let doc = configs.document
+        Faces.setStatusColors(doc.statusColors)
         let bands = doc.value(SettingSpec.named("projectColors")!) == .bool(true)
         deck.projectBand = { bands && !$0.isEmpty ? doc.projectColor($0) : nil }
         deck.profilePage = (configs.pageIndex, configs.profile.pages.count)

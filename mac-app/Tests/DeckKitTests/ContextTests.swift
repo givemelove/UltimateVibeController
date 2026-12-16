@@ -143,3 +143,22 @@ final class AppRuleTests: XCTestCase {
         XCTAssertThrowsError(try doc.validate()) { XCTAssertTrue("\($0)".contains("does not exist")) }
     }
 }
+
+final class StatusColourTests: XCTestCase {
+    override func tearDown() { Faces.setStatusColors([:]) }
+
+    func testChosenStatusColoursReachTheFacesAndTheFile() throws {
+        var doc = DeckDocument.imported(layout: nil, config: DeckConfig())
+        doc.statusColors = ["working": "#ff00aa"]
+        try doc.validate()
+        XCTAssertEqual(try DeckDocument.parse(doc.json()), doc)
+        let f = DeckFixture()
+        f.sessions([("local_a", "working")])
+        let key = f.map.keys.first { $0.slot == 0 }!.index
+        XCTAssertFalse(f.deck.face(forKey: key).contains("#ff00aa"))
+        Faces.setStatusColors(doc.statusColors)
+        XCTAssertTrue(f.deck.face(forKey: key).contains("#ff00aa"))
+        doc.statusColors = ["busy": "#ff00aa"]
+        XCTAssertThrowsError(try doc.validate())
+    }
+}
