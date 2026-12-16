@@ -110,3 +110,87 @@ final class SettingsTests: XCTestCase {
         XCTAssertEqual(Health.firmwareText([UInt8](repeating: 0, count: 512)), "")
     }
 }
+
+/// Installing the Claude Code hook into a fixture home folder.
+final class HookInstallerTests: XCTestCase {
+    var home: URL!
+    let script = Data("// hook v2\n".utf8)
+
+    override func setUp() {
+        home = FileManager.default.temporaryDirectory.appendingPathComponent("hookhome-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: home.appendingPathComponent(".claude"), withIntermediateDirectories: true)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: home) }
+
+    func settings() throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: Data(contentsOf: home.appendingPathComponent(".claude/settings.json"))) as! [String: Any]
+    }
+
+    func testInstallIntoAnEmptyHome() throws {
+        let i = HookInstaller(home: home, bundled: script)
+        XCTAssertEqual(i.status().missingEvents, HookInstaller.events)
+        try i.install(node: "/bin/sh")
+        let s = i.status()
+        XCTAssertTrue(s.ok, "\(s)")
+        XCTAssertEqual(s.node, "/bin/sh")
+        XCTAssertEqual(try Data(contentsOf: home.appendingPathComponent(".claude/hooks/claude-deck-hook.mjs")), script)
+    }
+
+    func testInstallKeepsOtherSettingsAndHooksAndReplacesTheOldDeckEntry() throws {
+        let old = #"""
+        {"model": "opus", "hooks": {
+          "Stop": [{"hooks": [{"type": "command", "command": "\"/old/node\" \"$HOME/.claude/hooks/claude-deck-hook.mjs\"", "timeout": 5, "async": true}]},
+                   {"matcher": "", "hooks": [{"type": "command", "command": "say done"}]}],
+          "PreCompact": [{"hooks": [{"type": "command", "command": "echo hi"}]}]
+        }}
+        """#
+        try Data(old.utf8).write(to: home.appendingPathComponent(".claude/settings.json"))
+        let i = HookInstaller(home: home, bundled: script)
+        XCTAssertEqual(i.status().node, "/old/node")
+        XCTAssertFalse(i.status().nodeFound)
+        XCTAssertEqual(i.status().missingEvents.count, HookInstaller.events.count - 1)
+        try i.install(node: "/bin/sh")
+        let s = try settings()
+        XCTAssertEqual(s["model"] as? String, "opus")
+        let hooks = s["hooks"] as! [String: Any]
+        XCTAssertEqual(HookInstaller.commands(in: hooks["PreCompact"]), ["echo hi"])
+        let stop = HookInstaller.commands(in: hooks["Stop"])
+        XCTAssertEqual(stop.count, 2)
+        XCTAssertTrue(stop.contains("say done"))
+        XCTAssertTrue(stop.contains(#""/bin/sh" "$HOME/.claude/hooks/claude-deck-hook.mjs""#))
+        XCTAssertTrue(i.status().ok)
+        // The old settings were backed up.
+        let backups = try FileManager.default.contentsOfDirectory(atPath: home.appendingPathComponent(".claude").path).filter { $0.hasPrefix("settings.json.bak-n1deck-") }
+        XCTAssertEqual(backups.count, 1)
+        // Installing again changes nothing but the backup count.
+        let before = try settings() as NSDictionary
+        Thread.sleep(forTimeInterval: 1.1)
+        try i.install(node: "/bin/sh")
+        XCTAssertEqual(try settings() as NSDictionary, before)
+    }
+
+    func testAnOutOfDateScriptNeedsRepair() throws {
+        try HookInstaller(home: home, bundled: Data("// hook v1\n".utf8)).install(node: "/bin/sh")
+        let i = HookInstaller(home: home, bundled: script)
+        XCTAssertFalse(i.status().fileCurrent)
+        XCTAssertFalse(i.status().ok)
+    }
+
+    func testBrokenSettingsAreNotOverwritten() throws {
+        try Data("{ nope".utf8).write(to: home.appendingPathComponent(".claude/settings.json"))
+        XCTAssertThrowsError(try HookInstaller(home: home, bundled: script).install(node: "/bin/sh"))
+        XCTAssertEqual(try String(contentsOf: home.appendingPathComponent(".claude/settings.json")), "{ nope")
+    }
+
+    func testFindsNodeFromNvm() throws {
+        let i = HookInstaller(home: home, bundled: script)
+        for v in ["v18.1.0", "v24.21.0", "v9.0.0"] {
+            let bin = home.appendingPathComponent(".nvm/versions/node/\(v)/bin")
+            try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: bin.appendingPathComponent("node").path, contents: Data(), attributes: [.posixPermissions: 0o755])
+        }
+        let found = i.findNode()!
+        // Homebrew's Node wins when it is installed; otherwise the newest nvm one.
+        if !["/opt/homebrew/bin/node", "/usr/local/bin/node"].contains(found) { XCTAssertTrue(found.contains("v24.21.0"), found) }
+    }
+}

@@ -13,7 +13,12 @@ public enum DeckPaths {
             .appendingPathComponent("Library/Application Support/ClaudeDeck", isDirectory: true)
     }
     public static var configFile: URL { deckDir.appendingPathComponent("config.json") }
-    public static var lockFile: URL { deckDir.appendingPathComponent("deck.pid") }
+    /// Always the real folder's lock, even for a trial build in N1DECK_DIR, so a trial never
+    /// opens the pad while the real deck holds it.
+    public static var lockFile: URL {
+        FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Application Support/ClaudeDeck/deck.pid")
+    }
     public static var logFile: URL { deckDir.appendingPathComponent("deck-app.log") }
     public static var layoutFile: URL { deckDir.appendingPathComponent("layout.json") }
     /// The app's own config: devices, profiles and settings. Imported once from the two above.

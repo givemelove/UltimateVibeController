@@ -108,6 +108,8 @@ public struct DeckDevice: Equatable {
     public var model: String
     public var orientation: Orientation
     public var brightness: Int
+    /// The body colour, for drawing the pad: one of DeckDevice.colors.
+    public var color: String
     /// The active profile's name.
     public var profile: String
     public var keyPx: Int?
@@ -115,9 +117,12 @@ public struct DeckDevice: Equatable {
     public var slotScheme: String?
     public var modeByte: Int?
 
-    public init(id: String, name: String, model: String, orientation: Orientation, brightness: Int, profile: String,
+    public static let colors = ["black", "white"]
+
+    public init(id: String, name: String, model: String, orientation: Orientation, brightness: Int, color: String = "black", profile: String,
                 keyPx: Int? = nil, stripPx: Int? = nil, slotScheme: String? = nil, modeByte: Int? = nil) {
         self.id = id; self.name = name; self.model = model; self.orientation = orientation; self.brightness = brightness
+        self.color = color
         self.profile = profile; self.keyPx = keyPx; self.stripPx = stripPx; self.slotScheme = slotScheme; self.modeByte = modeByte
     }
 }
@@ -354,6 +359,7 @@ public struct DeckDocument: Equatable {
             let at = "device \(d.id)"
             guard profileIndex(named: d.profile) != nil else { throw Problem("\(at): there is no profile named \(d.profile)") }
             guard (0...100).contains(d.brightness) else { throw Problem("\(at): brightness must be from 0 to 100") }
+            guard DeckDevice.colors.contains(d.color) else { throw Problem("\(at): color must be one of \(DeckDevice.colors.joined(separator: ", "))") }
             if let v = d.keyPx, v <= 0 { throw Problem("\(at): keyPx must be above 0") }
             if let v = d.stripPx, v <= 0 { throw Problem("\(at): stripPx must be above 0") }
             if let v = d.slotScheme, !["identity", "flip-rows"].contains(v) { throw Problem("\(at): slotScheme must be identity or flip-rows") }
@@ -420,7 +426,8 @@ extension DeckDocument {
         let devices = devices.map { d -> String in
             var pairs: [(String, String)] = [
                 ("id", str(d.id)), ("name", str(d.name)), ("model", str(d.model)),
-                ("orientation", str(d.orientation.rawValue)), ("brightness", String(d.brightness)), ("profile", str(d.profile)),
+                ("orientation", str(d.orientation.rawValue)), ("brightness", String(d.brightness)), ("color", str(d.color)),
+                ("profile", str(d.profile)),
             ]
             if let v = d.keyPx { pairs.append(("keyPx", String(v))) }
             if let v = d.stripPx { pairs.append(("stripPx", String(v))) }
@@ -479,13 +486,14 @@ extension DeckDocument {
         guard version == currentVersion else { throw Problem("deck.json version \(version) is not one this app reads (\(currentVersion))") }
 
         let devices = try r.list("devices").map { d -> DeckDevice in
-            try d.only(["id", "name", "model", "orientation", "brightness", "profile", "keyPx", "stripPx", "slotScheme", "modeByte"])
+            try d.only(["id", "name", "model", "orientation", "brightness", "color", "profile", "keyPx", "stripPx", "slotScheme", "modeByte"])
             let o = try d.string("orientation")
             guard let orientation = Orientation(rawValue: o) else {
                 throw Problem("\(d.at).orientation: \(o) is not one of \(Orientation.allCases.map(\.rawValue).joined(separator: ", "))")
             }
             return DeckDevice(id: try d.string("id"), name: try d.optionalString("name") ?? "N1", model: try d.optionalString("model") ?? "n1",
-                              orientation: orientation, brightness: try d.optionalInt("brightness") ?? 60, profile: try d.string("profile"),
+                              orientation: orientation, brightness: try d.optionalInt("brightness") ?? 60,
+                              color: try d.optionalString("color") ?? "black", profile: try d.string("profile"),
                               keyPx: try d.optionalInt("keyPx"), stripPx: try d.optionalInt("stripPx"),
                               slotScheme: try d.optionalString("slotScheme"), modeByte: try d.optionalInt("modeByte"))
         }

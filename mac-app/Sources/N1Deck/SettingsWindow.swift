@@ -198,11 +198,17 @@ struct PadCanvas: View {
     @State private var scrollMonitor: Any?
     @State private var scrolled: CGFloat = 0
 
-    static let bodyColor = Color(red: 0x26 / 255, green: 0x28 / 255, blue: 0x2a / 255)
-    static let wellColor = Color(red: 0x18 / 255, green: 0x19 / 255, blue: 0x1a / 255)
-    static let knobColor = Color(red: 0x30 / 255, green: 0x32 / 255, blue: 0x33 / 255)
-    static let roundColor = Color(red: 0x20 / 255, green: 0x22 / 255, blue: 0x22 / 255)
-    static let legendColor = Color(red: 0x8a / 255, green: 0x8d / 255, blue: 0x91 / 255)
+    /// The body's colours for each pad colour. The screens are black on every pad.
+    struct Palette {
+        let body, well, knob, round, legend, edge: Color
+        static func of(_ color: String) -> Palette {
+            func c(_ hex: Int) -> Color { Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
+            if color == "white" {
+                return Palette(body: c(0xe9e9e6), well: c(0xd6d6d3), knob: c(0xdededb), round: c(0xdcdcd9), legend: c(0x6b6e72), edge: .black.opacity(0.12))
+            }
+            return Palette(body: c(0x26282a), well: c(0x18191a), knob: c(0x303233), round: c(0x202222), legend: c(0x8a8d91), edge: .white.opacity(0.12))
+        }
+    }
 
     /// Millimetres to points for a view of this size: scale and offset that centre the pad.
     struct Fit {
@@ -238,9 +244,11 @@ struct PadCanvas: View {
     // MARK: drawing
 
     func draw(_ ctx: GraphicsContext, _ g: PadGeometry, _ o: Orientation, _ fit: Fit) {
+        let pal = Palette.of(model.configs.device.color)
         let seen = g.seenSize(o)
         let bodyRect = fit.rect(CGRect(origin: .zero, size: seen))
-        ctx.fill(Path(roundedRect: bodyRect, cornerRadius: g.cornerRadius * fit.scale), with: .color(Self.bodyColor))
+        ctx.fill(Path(roundedRect: bodyRect, cornerRadius: g.cornerRadius * fit.scale), with: .color(pal.body))
+        ctx.stroke(Path(roundedRect: bodyRect, cornerRadius: g.cornerRadius * fit.scale), with: .color(pal.edge), lineWidth: 1)
         ctx.fill(Path(roundedRect: fit.rect(g.seen(g.strip, o)), cornerRadius: 1.5 * fit.scale), with: .color(.black))
 
         let editing = model.editor.mode == .edit
@@ -251,19 +259,20 @@ struct PadCanvas: View {
             switch c.kind {
             case .key:
                 let cap = Path(roundedRect: r, cornerRadius: g.capRadius * fit.scale)
-                ctx.fill(cap, with: .color(Self.wellColor))
-                ctx.stroke(cap, with: .color(.white.opacity(0.08)), lineWidth: 1)
+                ctx.fill(cap, with: .color(pal.well))
+                ctx.stroke(cap, with: .color(pal.edge), lineWidth: 1)
                 if let s = g.screen(c) { face(ctx, c, fit.rect(g.seen(s, o))) }
             case .strip:
                 face(ctx, c, r)
             case .round:
-                ctx.fill(Path(ellipseIn: r), with: .color(Self.roundColor))
-                ctx.stroke(Path(ellipseIn: r), with: .color(.white.opacity(0.15)), lineWidth: 1)
-                label(ctx, model.editor.binding(c).action.title, in: r, size: max(8, r.width * 0.2))
+                ctx.fill(Path(ellipseIn: r), with: .color(pal.round))
+                ctx.stroke(Path(ellipseIn: r), with: .color(pal.edge), lineWidth: 1)
+                label(ctx, model.editor.binding(c).action.title, in: r, size: max(8, r.width * 0.2), pal.legend)
             case .knob:
-                ctx.fill(Path(ellipseIn: r), with: .color(Self.knobColor))
-                ctx.stroke(Path(ellipseIn: r.insetBy(dx: r.width * 0.12, dy: r.height * 0.12)), with: .color(.white.opacity(0.12)), lineWidth: 1)
-                label(ctx, model.editor.binding(c).action.title, in: r, size: max(8, r.width * 0.15))
+                ctx.fill(Path(ellipseIn: r), with: .color(pal.knob))
+                ctx.stroke(Path(ellipseIn: r), with: .color(pal.edge), lineWidth: 1)
+                ctx.stroke(Path(ellipseIn: r.insetBy(dx: r.width * 0.12, dy: r.height * 0.12)), with: .color(pal.edge), lineWidth: 1)
+                label(ctx, model.editor.binding(c).action.title, in: r, size: max(8, r.width * 0.15), pal.legend)
             }
             if pressed == c {
                 ctx.fill(shape(c, r.insetBy(dx: -2, dy: -2), g, fit), with: .color(.white.opacity(0.25)))
@@ -283,8 +292,8 @@ struct PadCanvas: View {
         ctx.draw(Image(decorative: img, scale: 1), in: r)
     }
 
-    func label(_ ctx: GraphicsContext, _ text: String, in r: CGRect, size: CGFloat) {
-        ctx.draw(Text(text).font(.system(size: size, weight: .medium)).foregroundColor(Self.legendColor), at: CGPoint(x: r.midX, y: r.midY))
+    func label(_ ctx: GraphicsContext, _ text: String, in r: CGRect, size: CGFloat, _ color: Color) {
+        ctx.draw(Text(text).font(.system(size: size, weight: .medium)).foregroundColor(color), at: CGPoint(x: r.midX, y: r.midY))
     }
 
     // MARK: mouse

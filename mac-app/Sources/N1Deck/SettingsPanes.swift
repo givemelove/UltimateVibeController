@@ -80,6 +80,15 @@ struct GeneralPane: View {
                         .monospacedDigit().frame(width: 44, alignment: .trailing)
                 }
             }
+            Row(title: "Pad colour", detail: "So the drawn pad looks like yours.") {
+                Picker("", selection: Binding(get: { model.configs.device.color }, set: { color in
+                    model.edit { try model.configs.updateDevice { $0.color = color } }
+                })) {
+                    Text("Black").tag("black")
+                    Text("White").tag("white")
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 160)
+            }
             Row(title: "Orientation", detail: "Which way the pad sits on your desk.") {
                 Picker("", selection: Binding(get: { model.configs.device.orientation }, set: { o in
                     model.edit { try model.configs.updateDevice { $0.orientation = o } }
@@ -223,7 +232,14 @@ struct HealthPane: View {
                         }
                     }
                 }
-                check("Claude Code hook", ok: hook.registered && hook.stateFiles > 0, detail: hookDetail(hook))
+                let installer = HookInstaller(bundled: Bundle.main.url(forResource: "claude-deck-hook", withExtension: "mjs").flatMap { try? Data(contentsOf: $0) })
+                let setup = installer.status()
+                check("Claude Code hook", ok: setup.ok && hook.stateFiles > 0, detail: hookDetail(hook, setup)) {
+                    if !setup.ok {
+                        Button(setup.missingEvents.count == HookInstaller.events.count ? "Install Hook" : "Repair Hook") { install(installer) }
+                            .disabled(installer.bundled == nil)
+                    }
+                }
                 check("Claude app", ok: claude, detail: claude ? "Installed." : "Not found. Install the Claude desktop app.")
                 check("Start at Login", ok: login, detail: login ? "On." : "Off: start N1 Deck yourself after you log in.") {
                     Toggle("", isOn: Binding(get: { login }, set: { _ in model.toggleLogin(); model.objectWillChange.send() }))
@@ -239,10 +255,26 @@ struct HealthPane: View {
         }
     }
 
-    func hookDetail(_ h: Health.Hook) -> String {
-        guard h.registered else { return "Not registered in ~/.claude/settings.json. Run the repo's ./install.sh to add it." }
-        guard let latest = h.latest else { return "Registered, but no session has reported yet." }
-        return "Registered. Latest session report \(latest.formatted(.relative(presentation: .named)))."
+    func hookDetail(_ h: Health.Hook, _ s: HookInstaller.Status) -> String {
+        if s.missingEvents.count == HookInstaller.events.count {
+            return "Not set up. Install Hook copies the deck's hook into ~/.claude/hooks and adds it to ~/.claude/settings.json (backed up first)."
+        }
+        var gaps: [String] = []
+        if !s.missingEvents.isEmpty { gaps.append("missing for \(s.missingEvents.joined(separator: ", "))") }
+        if !s.fileCurrent { gaps.append("the hook script is missing or out of date") }
+        if !s.nodeFound { gaps.append("Node was not found at \(s.node ?? "the path it uses")") }
+        if !gaps.isEmpty { return "Needs repair: " + gaps.joined(separator: "; ") + ". New sessions pick up the fix." }
+        guard let latest = h.latest else { return "Set up for all \(HookInstaller.events.count) events. No session has reported yet." }
+        return "Set up for all \(HookInstaller.events.count) events. Latest session report \(latest.formatted(.relative(presentation: .named)))."
+    }
+
+    func install(_ installer: HookInstaller) {
+        guard let node = installer.findNode() else {
+            model.refusal = "The hook needs Node, and none was found. Install Node (for example with Homebrew), then try again."
+            return
+        }
+        model.edit { try installer.install(node: node) }
+        DeckLog.shared("installed the Claude Code hook with \(node)")
     }
 
     func check(_ title: String, ok: Bool, detail: String) -> some View {
