@@ -56,6 +56,8 @@ public struct KeySpec: Equatable {
     public var command: Command?
     /// What a hold does instead of the action's own hold.
     public var hold: Command?
+    /// The key's own face instead of the action's.
+    public var face: KeyFace?
     public init(_ action: Action, keys: String? = nil, hold: Command? = nil) { self.action = action; self.keys = keys; self.hold = hold }
     public init(_ command: Command, hold: Command? = nil) { action = .custom; self.command = command; self.hold = hold }
 }
@@ -136,7 +138,7 @@ public struct Layout: Equatable {
                 let s = orientation.seen(row: r, col: c, rows: profile.rows, cols: profile.cols)
                 let spec = grid[s.row][s.col]
                 keys.append(KeyMap.Key(index: keys.count, action: spec.action, keys: spec.keys,
-                                       slot: slotNumber["\(s.row),\(s.col)"], command: spec.command, hold: spec.hold))
+                                       slot: slotNumber["\(s.row),\(s.col)"], command: spec.command, hold: spec.hold, face: spec.face))
             }
         }
         guard round.count <= profile.roundIds.count else {
@@ -215,6 +217,7 @@ public struct KeyMap: Equatable {
         public var slot: Int?
         public var command: Command? = nil
         public var hold: Command? = nil
+        public var face: KeyFace? = nil
     }
     public var keys: [Key]
     public var slotsPerPage: Int

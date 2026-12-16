@@ -58,6 +58,9 @@ public final class ConfigStore {
 
     // MARK: what the deck runs from
 
+    /// Custom faces' image files.
+    public var imagesURL: URL { url.deletingLastPathComponent().appendingPathComponent("images") }
+
     public var deviceIndex: Int { document.deviceIndex(serial: serial) }
     public var device: DeckDevice { document.devices[deviceIndex] }
     public var profileIndex: Int { document.profileIndex(named: device.profile) ?? 0 }

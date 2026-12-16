@@ -1,8 +1,7 @@
 // The settings window's pad editor, without the window: which control is selected, what it
 // can be set to, swaps, and the on-screen pad's presses. Every change goes through the config
 // store, so it is validated, saved and can be undone.
-import CoreGraphics
-import Foundation
+import AppKit
 
 public final class PadEditor {
     public enum Mode { case edit, press }
@@ -57,6 +56,25 @@ public final class PadEditor {
         var spec = binding(c)
         spec.hold = command
         try store.updatePage { $0.set(c, spec) }
+    }
+
+    /// Set the selected key's own face, or nil for the action's.
+    public func setFace(_ face: KeyFace?) throws {
+        guard let c = selection else { return }
+        guard c.kind == .key else { throw DeckDocument.Problem("only keys show a face") }
+        var spec = binding(c)
+        spec.face = face
+        try store.updatePage { $0.set(c, spec) }
+    }
+
+    /// Copy an image into the deck's images folder and return its file name there.
+    public func importImage(_ file: URL) throws -> String {
+        guard NSImage(contentsOf: file) != nil else { throw DeckDocument.Problem("\(file.lastPathComponent) is not an image the Mac can read") }
+        let fm = FileManager.default
+        try fm.createDirectory(at: store.imagesURL, withIntermediateDirectories: true)
+        let name = UUID().uuidString.prefix(8).lowercased() + "-" + file.lastPathComponent.replacingOccurrences(of: " ", with: "-")
+        try fm.copyItem(at: file, to: store.imagesURL.appendingPathComponent(name))
+        return name
     }
 
     /// Set the selected key's own shortcut, or nil for the action's usual one.

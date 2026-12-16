@@ -73,6 +73,9 @@ public final class DeckController {
 
     public func setKeyMap(_ map: KeyMap) { keyMap = map }
 
+    /// Where custom faces' image files are.
+    public var imagesDir = DeckPaths.deckDir.appendingPathComponent("images")
+
     public func apply(config: DeckConfig) {
         faces = Faces(dark: config.string("keyTheme") == "dark")
         shortcuts = Self.macShortcuts.merging(config.raw["shortcuts"] as? [String: String] ?? [:]) { $1 }
@@ -116,6 +119,8 @@ public final class DeckController {
 
     func baseFace(_ k: KeyMap.Key) -> String {
         let px = profile.keyPx
+        // A key's own face, except on session slots, which always show their session.
+        if let f = k.face, k.action != .slot { return faces.custom(f, images: imagesDir, size: px) }
         switch k.action {
         case .slot:
             let i = k.slot.map { $0 + page * perPage }

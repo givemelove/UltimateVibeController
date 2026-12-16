@@ -409,6 +409,11 @@ struct Inspector: View {
                     Text("Shortcut").font(.headline)
                     shortcutRow(c, spec, name)
                 }
+                if c.kind == .key, spec.action != .slot {
+                    Divider()
+                    Text("Face").font(.headline)
+                    FaceEditor(model: model, face: spec.face)
+                }
                 if model.editor.takesHold(c) {
                     Divider()
                     Text("Hold").font(.headline)

@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.menu = buildMenu()
         show(.starting)
         configs.onChange = { [weak self] in self?.configChanged() }
+        deck.imagesDir = configs.imagesURL
         runner.onFailure = { [weak self] key in self?.deck.failed(key: key); self?.paint() }
         // Hand edits to deck.json apply without a restart.
         configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in

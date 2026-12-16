@@ -103,3 +103,69 @@ final class ActionsTests: XCTestCase {
         XCTAssertEqual(store.page.keys[14].hold, .text("/rewind", enter: true, to: .claude))
     }
 }
+
+/// Custom key faces.
+final class FaceTests: XCTestCase {
+    var dir: URL!
+    var store: ConfigStore!
+    var editor: PadEditor!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("faces-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let config = dir.appendingPathComponent("config.json")
+        try! Data(ConfigTests.liveConfig.utf8).write(to: config)
+        store = ConfigStore(url: dir.appendingPathComponent("deck.json"), layoutURL: dir.appendingPathComponent("none.json"), configURL: config)
+        editor = PadEditor(store: store)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func deck() -> DeckController {
+        let d = DeckController(keyMap: store.keyMap, config: store.config, store: SessionStore(cfg: SessionConfig(), file: nil))
+        d.imagesDir = store.imagesURL
+        return d
+    }
+
+    func testSymbolAndImageFacesDrawAndSurviveTheFile() throws {
+        editor.selection = .key(13) // approve
+        try editor.setFace(KeyFace(symbol: "star.fill", label: "Ship", color: "#f5b014"))
+        let svg = deck().face(forKey: 13)
+        XCTAssertTrue(svg.contains("data:image/png;base64,"))
+        XCTAssertTrue(svg.contains("SHIP"))
+        XCTAssertNotNil(FaceRasterizer.image(svg, px: 96))
+
+        // An image copied into the deck folder.
+        let png = dir.appendingPathComponent("pic.png")
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 8, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                                   isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        try rep.representation(using: .png, properties: [:])!.write(to: png)
+        editor.selection = .key(12)
+        let name = try editor.importImage(png)
+        try editor.setFace(KeyFace(image: name, label: "Pic"))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.imagesURL.appendingPathComponent(name).path))
+        XCTAssertTrue(deck().face(forKey: 12).contains("data:image/png;base64,"))
+        XCTAssertEqual(try DeckDocument.parse(store.document.json()), store.document)
+
+        // The action still runs; only the face changed.
+        XCTAssertEqual(deck().press(key: 13, heldMs: 100), [.keys(DeckController.macShortcuts["approve"]!)])
+
+        // A missing image falls back to the label.
+        try FileManager.default.removeItem(at: store.imagesURL.appendingPathComponent(name))
+        let fallback = deck().face(forKey: 12)
+        XCTAssertFalse(fallback.contains("<image"))
+        XCTAssertTrue(fallback.contains("PIC"))
+    }
+
+    func testFacesAreRefusedWhereTheyCannotWork() {
+        editor.selection = .key(0)
+        XCTAssertThrowsError(try editor.setFace(KeyFace(symbol: "no.such.symbol.anywhere")))
+        XCTAssertThrowsError(try editor.setFace(KeyFace(symbol: "star", color: "red")))
+        editor.selection = .round(0)
+        XCTAssertThrowsError(try editor.setFace(KeyFace(symbol: "star")))
+        XCTAssertFalse(store.canUndo)
+        // Session slots keep their live face.
+        editor.selection = .key(0)
+        XCTAssertNoThrow(try editor.setFace(KeyFace(symbol: "star")))
+        XCTAssertFalse(deck().face(forKey: 0).contains("<image"))
+    }
+}

@@ -149,3 +149,86 @@ struct CommitField: View {
             .onChange(of: focused) { if !focused, draft != text { commit(draft) } }
     }
 }
+
+/// A key's own face: the action's face, a system symbol or an image, with a label and a colour.
+struct FaceEditor: View {
+    @ObservedObject var model: SettingsModel
+    let face: KeyFace?
+
+    static let symbols = [
+        "star.fill", "bolt.fill", "heart.fill", "flag.fill", "bookmark.fill", "tag.fill", "bell.fill", "gearshape.fill",
+        "terminal.fill", "chevron.left.forwardslash.chevron.right", "hammer.fill", "wrench.and.screwdriver.fill", "ant.fill",
+        "doc.text.fill", "folder.fill", "tray.full.fill", "paperplane.fill", "envelope.fill", "calendar", "clock.fill",
+        "globe", "link", "safari.fill", "music.note", "speaker.wave.2.fill", "mic.fill", "video.fill", "camera.fill",
+        "play.fill", "pause.fill", "stop.fill", "forward.fill", "backward.fill", "arrow.clockwise", "checkmark.seal.fill",
+        "xmark.octagon.fill", "lightbulb.fill", "sparkles", "brain.head.profile", "cup.and.saucer.fill",
+    ]
+
+    enum Kind: Hashable { case action, symbol, image }
+
+    var kind: Kind { face == nil ? .action : face?.image != nil ? .image : .symbol }
+
+    func set(_ f: KeyFace?) { model.edit { try model.editor.setFace(f) } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Picker("", selection: Binding(get: { kind }, set: { k in
+                switch k {
+                case .action: set(nil)
+                case .symbol: set(KeyFace(symbol: "star.fill", label: face?.label ?? "", color: face?.color ?? "#f5b014"))
+                case .image: chooseImage()
+                }
+            })) {
+                Text("The action's face").tag(Kind.action)
+                Text("Symbol").tag(Kind.symbol)
+                Text("Image").tag(Kind.image)
+            }
+            .labelsHidden()
+            if let face {
+                if face.image == nil {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(28), spacing: 4), count: 8), spacing: 4) {
+                        ForEach(Self.symbols, id: \.self) { name in
+                            Button { var f = face; f.symbol = name; set(f) } label: {
+                                Image(systemName: name).frame(width: 26, height: 26)
+                                    .background(RoundedRectangle(cornerRadius: 5).fill(face.symbol == name ? Color.accentColor.opacity(0.25) : .clear))
+                            }
+                            .buttonStyle(.plain).help(name)
+                        }
+                    }
+                    CommitField(placeholder: "Any SF Symbol name", text: face.symbol ?? "") { var f = face; f.symbol = $0; set(f) }
+                    ColorPicker("Colour", selection: Binding(get: { Color(nsColor: FaceArtColor.ns(face.color)) }, set: { c in
+                        var f = face; f.color = FaceArtColor.hex(NSColor(c)); set(f)
+                    }), supportsOpacity: false)
+                } else {
+                    HStack {
+                        Text(face.image ?? "").font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                        Button("Choose…") { chooseImage() }
+                    }
+                }
+                CommitField(placeholder: "Label (optional)", text: face.label) { var f = face; f.label = $0; set(f) }
+            }
+        }
+    }
+
+    func chooseImage() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .tiff, .gif]
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.edit {
+            let name = try model.editor.importImage(url)
+            try model.editor.setFace(KeyFace(image: name, label: face?.label ?? "", color: face?.color ?? "#e6e7eb"))
+        }
+    }
+}
+
+enum FaceArtColor {
+    static func ns(_ hex: String) -> NSColor {
+        let v = Int(hex.dropFirst(), radix: 16) ?? 0xe6e7eb
+        return NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+    }
+    static func hex(_ c: NSColor) -> String {
+        let s = c.usingColorSpace(.sRGB) ?? c
+        return String(format: "#%02x%02x%02x", Int(s.redComponent * 255), Int(s.greenComponent * 255), Int(s.blueComponent * 255))
+    }
+}

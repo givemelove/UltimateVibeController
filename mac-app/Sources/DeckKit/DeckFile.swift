@@ -83,6 +83,8 @@ public struct DeckPage: Equatable {
 
     /// Set a control's binding. Strip regions and the knob keep only the action.
     public mutating func set(_ c: Control, _ spec: KeySpec) {
+        var spec = spec
+        if c.kind != .key { spec.face = nil }
         switch c {
         case .key(let i): keys[i] = spec
         case .round(let i): round[i] = spec
@@ -402,6 +404,10 @@ public struct DeckDocument: Equatable {
             } else if spec.command != nil {
                 throw Problem("\(where_): \(spec.action.rawValue) is a built-in action and takes no command")
             }
+            if let face = spec.face {
+                guard c.kind == .key else { throw Problem("\(where_): only keys show a face") }
+                if let why = face.problem { throw Problem("\(where_): \(why)") }
+            }
             if let hold = spec.hold {
                 guard c.kind == .key || c.kind == .round else { throw Problem("\(where_): only keys and round buttons take a hold action") }
                 if let why = hold.problem() { throw Problem("\(where_), hold: \(why)") }
@@ -424,10 +430,11 @@ extension DeckDocument {
             String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys, .fragmentsAllowed, .withoutEscapingSlashes]), encoding: .utf8)!
         }
         func spec(_ k: KeySpec) -> String {
-            if k.keys == nil, k.hold == nil, k.action != .custom { return str(k.action.rawValue) }
+            if k.keys == nil, k.hold == nil, k.face == nil, k.action != .custom { return str(k.action.rawValue) }
             var o: [String: Any] = k.action == .custom ? (k.command?.json ?? [:]) : ["action": k.action.rawValue]
             if let keys = k.keys { o["keys"] = keys }
             if let hold = k.hold { o["hold"] = hold.json }
+            if let face = k.face { o["face"] = face.json }
             return str(o)
         }
         func object(_ pairs: [(String, String)], indent: String) -> String {
@@ -581,7 +588,7 @@ extension DeckDocument {
     /// fields; either may carry a hold action.
     static func spec(_ v: Any, at: String) throws -> KeySpec {
         guard let o = v as? [String: Any] else { return KeySpec(try action(v, at: at)) }
-        if let extra = o.keys.sorted().first(where: { !(["action", "keys", "hold"] + Command.keys).contains($0) }) {
+        if let extra = o.keys.sorted().first(where: { !(["action", "keys", "hold", "face"] + Command.keys).contains($0) }) {
             throw Problem("\(at): unknown key \(extra)")
         }
         guard o["keys"] == nil || o["keys"] is String else { throw Problem("\(at): keys must be text in SendKeys form") }
@@ -592,8 +599,12 @@ extension DeckDocument {
             }
             hold = c
         }
-        if o["action"] == nil, let command = try Command.parse(o, at: at) { return KeySpec(command, hold: hold) }
-        return KeySpec(try action(o["action"] ?? NSNull(), at: at), keys: o["keys"] as? String, hold: hold)
+        let face = try o["face"].map { try KeyFace.parse($0, at: at) }
+        var spec: KeySpec
+        if o["action"] == nil, let command = try Command.parse(o, at: at) { spec = KeySpec(command, hold: hold) }
+        else { spec = KeySpec(try action(o["action"] ?? NSNull(), at: at), keys: o["keys"] as? String, hold: hold) }
+        spec.face = face
+        return spec
     }
 
     /// Walks the parsed JSON, keeping track of where it is for messages.
