@@ -246,6 +246,7 @@ struct ProfileBar: View {
         HStack(spacing: 8) {
             Text("Profile").foregroundStyle(.secondary)
             Picker("", selection: Binding(get: { current }, set: { name in
+                configs.pageIndex = 0
                 model.edit { try configs.updateDevice { $0.profile = name } }
             })) {
                 ForEach(configs.document.profiles, id: \.name) { Text($0.name).tag($0.name) }
@@ -281,5 +282,41 @@ struct ProfileBar: View {
             }
             Button("Cancel", role: .cancel) {}
         }
+    }
+}
+
+/// The active profile's pages: pick the one to edit (and show on the pad), add, remove, move.
+struct PageBar: View {
+    @ObservedObject var model: SettingsModel
+    var configs: ConfigStore { model.configs }
+
+    var body: some View {
+        let count = configs.profile.pages.count
+        let current = min(configs.pageIndex, count - 1)
+        HStack(spacing: 8) {
+            Text("Page").foregroundStyle(.secondary)
+            Picker("", selection: Binding(get: { current }, set: { model.showPage($0) })) {
+                ForEach(0..<count, id: \.self) { Text("\($0 + 1)").tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            Button { model.edit {
+                let name = configs.profile.name, o = configs.device.orientation
+                try configs.update { $0.addPage(profile: name, orientation: o, base: configs.base) }
+                model.showPage(count)
+            } } label: { Image(systemName: "plus") }.help("Add a page")
+            Button { model.edit {
+                let name = configs.profile.name
+                var doc = configs.document
+                try doc.removePage(profile: name, at: current)
+                try configs.update { $0 = doc }
+                model.showPage(max(0, current - 1))
+            } } label: { Image(systemName: "minus") }.disabled(count < 2).help("Remove this page")
+            Button { model.edit {
+                let name = configs.profile.name
+                try configs.update { $0.movePageEarlier(profile: name, at: current) }
+                model.showPage(current - 1)
+            } } label: { Image(systemName: "arrow.left") }.disabled(current == 0).help("Move this page earlier")
+        }
+        .buttonStyle(.borderless)
     }
 }

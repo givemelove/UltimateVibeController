@@ -25,6 +25,14 @@ public enum DeckAction: Equatable {
     case runScript(String, key: Int?)
     /// Switch to the next profile, or back to Claude Code.
     case switchProfile(next: Bool)
+    /// Move through the profiles: +1 or -1.
+    case stepProfile(Int)
+    /// Move through the profile's pages: +1 or -1, or 0 for the first.
+    case switchPage(Int)
+    /// Change the Mac's volume by steps, or 0 to mute and unmute.
+    case volume(Int)
+    /// Change the pad's brightness by steps.
+    case brightness(Int)
 }
 
 public final class DeckController {
@@ -77,12 +85,19 @@ public final class DeckController {
 
     /// The active profile's name, shown on Profile keys.
     public var profileName = ""
+    /// The profile's page on the pad and how many it has, shown on Next page keys.
+    public var profilePage = (index: 0, count: 1)
+    /// The Mac's output volume in percent, when the app has read it.
+    public var volumeLevel: Int?
+    /// The pad's brightness in percent.
+    public private(set) var brightness = 60
 
     /// Where custom faces' image files are.
     public var imagesDir = DeckPaths.deckDir.appendingPathComponent("images")
 
     public func apply(config: DeckConfig) {
         faces = Faces(dark: config.string("keyTheme") == "dark")
+        brightness = config.brightness
         shortcuts = Self.macShortcuts.merging(config.raw["shortcuts"] as? [String: String] ?? [:]) { $1 }
         func num(_ k: String) -> Double? { (config.raw[k] as? NSNumber).map(\.doubleValue) }
         let sendMs = num("voiceSendMs") ?? 1000
@@ -158,6 +173,8 @@ public final class DeckController {
         case .blank: return faces.blank(size: px)
         case .custom: return faces.command(k.command?.kind.rawValue ?? "", label: k.command?.label ?? "", size: px)
         case .profile: return faces.command("profile", label: profileName, size: px)
+        case .nextPage: return faces.command("page", label: "Page \(profilePage.index + 1)/\(profilePage.count)", size: px)
+        case .volume, .brightness, .knob: return faces.blank(size: px)
         }
     }
 
@@ -169,6 +186,14 @@ public final class DeckController {
         case .effort: return faces.strip("effort", level: effortPick ?? currentEffort, pending: effortPick != nil, size: px)
         case .voice: return faces.strip("voice", listening: listening, tick: tick, size: px)
         case .stop: return faces.strip("stop", size: px)
+        case .knob:
+            switch keyMap.knob {
+            case .volume: return faces.knob("VOLUME", volumeLevel.map { "\($0)%" } ?? "–", size: px)
+            case .brightness: return faces.knob("LIGHT", "\(brightness)%", size: px)
+            case .nextPage: return faces.knob("PAGE", "\(profilePage.index + 1)/\(profilePage.count)", size: px)
+            case .profile: return faces.knob("PROFILE", profileName, size: px)
+            default: return faces.strip("effort", level: effortPick ?? currentEffort, pending: effortPick != nil, size: px)
+            }
         case .blank: return faces.blank(size: px)
         default: return faces.strip(keyMap.strip[i].rawValue, size: px)
         }
@@ -240,6 +265,8 @@ public final class DeckController {
             if let c = k.command { out += c.actions(key: index); ok(index) }
         case .profile:
             out.append(.switchProfile(next: !long)); ok(index)
+        case .nextPage:
+            out.append(.switchPage(long ? 0 : 1)); ok(index)
         default:
             break
         }
@@ -299,15 +326,32 @@ public final class DeckController {
     private var sentEffort: [String: (level: String, recordEffort: String)] = [:]
 
     /// One detent of the knob: pick the next effort level, sent after a pause.
-    public func turn(_ delta: Int) {
+    @discardableResult
+    public func turn(_ delta: Int) -> [DeckAction] {
+        switch keyMap.knob {
+        case .volume: return [.volume(delta.signum())]
+        case .brightness: return [.brightness(delta.signum())]
+        case .nextPage: return [.switchPage(delta.signum())]
+        case .profile: return [.stepProfile(delta.signum())]
+        default: break
+        }
         let cur = Faces.efforts.firstIndex(of: effortPick ?? currentEffort) ?? 2
         let next = max(0, min(Faces.efforts.count - 1, cur + delta.signum()))
         effortPick = Faces.efforts[next] == currentEffort ? nil : Faces.efforts[next]
         effortPickAt = now()
+        return []
     }
 
     /// Knob pressed: send the pick now.
-    public func pressKnob() -> [DeckAction] { effortPick == nil ? [] : applyEffort(nil) }
+    public func pressKnob() -> [DeckAction] {
+        switch keyMap.knob {
+        case .volume: return [.volume(0)]
+        case .brightness: return []
+        case .nextPage: return [.switchPage(0)]
+        case .profile: return [.switchProfile(next: false)]
+        default: return effortPick == nil ? [] : applyEffort(nil)
+        }
+    }
 
     func applyEffort(_ i: Int?) -> [DeckAction] {
         let level = effortPick ?? currentEffort

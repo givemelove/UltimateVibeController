@@ -40,10 +40,10 @@ public extension Action {
     /// The actions the deck controller does something with on each kind of control.
     static func allowed(on kind: Control.Kind) -> [Action] {
         switch kind {
-        case .key: return Action.allCases
+        case .key: return Action.allCases.filter { ![.volume, .brightness, .knob].contains($0) }
         case .round: return [.voice, .stop, .reject, .effort, .custom, .blank]
-        case .strip: return [.voice, .stop, .effort, .blank]
-        case .knob: return [.effort]
+        case .strip: return [.voice, .stop, .effort, .knob, .blank]
+        case .knob: return [.effort, .volume, .brightness, .nextPage, .profile]
         }
     }
 
@@ -270,12 +270,12 @@ public struct DeckDocument: Equatable {
     }
 
     /// The bindings of a device's active profile, laid out as the pad is seen.
-    public func layout(device d: DeckDevice, base: DeviceProfile = .n1) -> Layout {
+    public func layout(device d: DeckDevice, page n: Int = 0, base: DeviceProfile = .n1) -> Layout {
         let p = profiles[profileIndex(named: d.profile) ?? 0]
-        let page = p.pages[0]
+        let page = p.pages[min(max(0, n), p.pages.count - 1)]
         let cols = base.cols
         let grid = stride(from: 0, to: page.keys.count, by: cols).map { Array(page.keys[$0..<min($0 + cols, page.keys.count)]) }
-        return Layout(orientation: .knobTop, grid: grid, round: page.round, strip: page.strip)
+        return Layout(orientation: .knobTop, grid: grid, round: page.round, strip: page.strip, knob: page.knob)
             .turned(to: d.orientation, profile: base)
     }
 

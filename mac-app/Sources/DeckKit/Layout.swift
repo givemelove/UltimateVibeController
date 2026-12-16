@@ -47,6 +47,12 @@ public enum Action: String, CaseIterable {
     case custom
     /// Switch profiles: tap for the next, hold for Claude Code.
     case profile
+    /// Next page of the profile (not of sessions): tap for the next, hold for the first.
+    case nextPage
+    /// Knob modes: the Mac's output volume, the pad's brightness.
+    case volume, brightness
+    /// A bar region that shows the knob's mode and value.
+    case knob
 }
 
 /// One key in the layout file: an action name, or an object with an action and a shortcut.
@@ -72,9 +78,11 @@ public struct Layout: Equatable {
     public var round: [KeySpec]
     /// The small screens on the top strip, left to right on the pad.
     public var strip: [Action]
+    /// What the knob does.
+    public var knob: Action
 
-    public init(orientation: Orientation, grid: [[KeySpec]], round: [KeySpec], strip: [Action]) {
-        self.orientation = orientation; self.grid = grid; self.round = round; self.strip = strip
+    public init(orientation: Orientation, grid: [[KeySpec]], round: [KeySpec], strip: [Action], knob: Action = .effort) {
+        self.orientation = orientation; self.grid = grid; self.round = round; self.strip = strip; self.knob = knob
     }
 
     public struct Problem: Error, CustomStringConvertible, Equatable {
@@ -114,7 +122,7 @@ public struct Layout: Equatable {
                 if from.row < grid.count, from.col < grid[from.row].count { out[to.row][to.col] = grid[from.row][from.col] }
             }
         }
-        return Layout(orientation: target, grid: out, round: round, strip: strip)
+        return Layout(orientation: target, grid: out, round: round, strip: strip, knob: knob)
     }
 
     // MARK: resolving onto the pad
@@ -149,7 +157,7 @@ public struct Layout: Equatable {
         guard strip.count <= profile.stripCount else {
             throw Problem(description: "the pad has \(profile.stripCount) strip screens, not \(strip.count)")
         }
-        return KeyMap(keys: keys, slotsPerPage: n, round: round, strip: strip, imageTurns: orientation.imageTurns)
+        return KeyMap(keys: keys, slotsPerPage: n, round: round, strip: strip, imageTurns: orientation.imageTurns, knob: knob)
     }
 
     // MARK: the file
@@ -227,6 +235,7 @@ public struct KeyMap: Equatable {
     public var strip: [Action]
     /// Quarter turns clockwise to apply to every image.
     public var imageTurns: Int
+    public var knob: Action = .effort
 }
 
 /// Loads and saves layout.json, keeping the last good layout when the file breaks.

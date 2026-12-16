@@ -32,7 +32,7 @@ public final class PadInput {
                 log("press round \(i + 1)\(held > DeckController.holdMs ? " HOLD" : "") \(Int(held))ms")
                 out += deck.press(round: i, heldMs: held)
             case .knob(let delta):
-                deck.turn(delta)
+                out += deck.turn(delta)
             case .knobPress(true):
                 out += deck.pressKnob()
             default:

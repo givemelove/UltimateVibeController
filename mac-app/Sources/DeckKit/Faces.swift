@@ -340,6 +340,13 @@ public struct Faces {
         return Self.frame(inner, size: size)
     }
 
+    /// A bar region showing the knob's mode and value.
+    public func knob(_ title: String, _ value: String, size: Int) -> String {
+        var inner = "<text x=\"72\" y=\"36\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"600\" fill=\"#8a8e99\" letter-spacing=\"1\">\(Self.esc(title))</text>"
+        inner += "<text x=\"72\" y=\"94\" text-anchor=\"middle\" font-size=\"\(value.count > 6 ? 24 : 36)\" font-weight=\"700\" fill=\"#fff\">\(Self.esc(String(value.prefix(12))))</text>"
+        return Self.frame(inner, size: size)
+    }
+
     /// A key with nothing on it.
     public func blank(size: Int) -> String { Self.frame("", size: size) }
 

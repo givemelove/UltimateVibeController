@@ -77,6 +77,27 @@ extension DeckDocument {
         for d in devices.indices where devices[d].profile == name { devices[d].profile = profiles[0].name }
     }
 
+    /// Add a page after the last: blank but for a Next page key in the bottom-right corner.
+    public mutating func addPage(profile name: String, orientation: Orientation, base: DeviceProfile = .n1) {
+        guard let i = profileIndex(named: name) else { return }
+        var page = Self.blankPage(orientation: orientation, base: base)
+        if let k = page.keys.firstIndex(where: { $0.action == .profile }) { page.keys[k] = KeySpec(.nextPage) }
+        profiles[i].pages.append(page)
+    }
+
+    /// Remove a page; the last page stays.
+    public mutating func removePage(profile name: String, at n: Int) throws {
+        guard let i = profileIndex(named: name), profiles[i].pages.indices.contains(n) else { return }
+        guard profiles[i].pages.count > 1 else { throw Problem("a profile keeps at least one page") }
+        profiles[i].pages.remove(at: n)
+    }
+
+    /// Move a page one place earlier.
+    public mutating func movePageEarlier(profile name: String, at n: Int) {
+        guard let i = profileIndex(named: name), n > 0, n < profiles[i].pages.count else { return }
+        profiles[i].pages.swapAt(n, n - 1)
+    }
+
     /// The profile after the device's active one, wrapping round.
     public func nextProfile(device d: Int) -> String {
         let i = profileIndex(named: devices[d].profile) ?? 0

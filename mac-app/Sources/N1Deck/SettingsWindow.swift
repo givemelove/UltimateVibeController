@@ -25,6 +25,13 @@ final class SettingsModel: ObservableObject {
     /// Set by the app: change the pad's brightness without saving (while a slider drags).
     var previewBrightness: (Int) -> Void = { _ in }
     var toggleLogin: () -> Void = {}
+    /// Set by the app: show a page of the active profile on the pad.
+    var pageShown: (Int) -> Void = { _ in }
+
+    func showPage(_ n: Int) {
+        pageShown(n)
+        objectWillChange.send()
+    }
     var readFirmware: () -> Void = {}
     private var shown: [Control: String] = [:]
 
@@ -166,7 +173,7 @@ struct PadPane: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 12) {
-                ProfileBar(model: model).frame(maxWidth: .infinity, alignment: .leading)
+                HStack(spacing: 24) { ProfileBar(model: model); PageBar(model: model); Spacer() }
                 HStack {
                     Picker("", selection: Binding(get: { model.editor.mode }, set: { model.editor.mode = $0; model.objectWillChange.send() })) {
                         Text("Edit").tag(PadEditor.Mode.edit)
@@ -449,7 +456,7 @@ struct Inspector: View {
         case .key: return "Counted row by row from the top left of the pad standing upright, knob at the top right."
         case .round: return "Round buttons are counted in the order the pad reports them."
         case .strip: return "The bar's screens, counted left to right on the upright pad. They show; they do not press."
-        case .knob: return "Turn to pick the effort level, press to apply it now."
+        case .knob: return "What turning and pressing the knob does on this page."
         }
     }
 
@@ -540,12 +547,26 @@ extension Action {
         case .blank: return "Nothing"
         case .custom: return "General action"
         case .profile: return "Profile"
+        case .nextPage: return "Next page"
+        case .volume: return "Volume"
+        case .brightness: return "Pad brightness"
+        case .knob: return "Knob"
         }
     }
 
     func summary(on kind: Control.Kind) -> String {
+        if kind == .knob {
+            switch self {
+            case .volume: return "Turn to change the Mac's volume, press to mute."
+            case .brightness: return "Turn to change the pad's brightness."
+            case .nextPage: return "Turn to move through this profile's pages, press for the first."
+            case .profile: return "Turn to move through the profiles, press for Claude Code."
+            default: return "Turn to pick the effort level; it applies after a pause or on a press."
+            }
+        }
         if kind == .strip {
             switch self {
+            case .knob: return "Shows what the knob does and its value."
             case .voice: return "Shows whether dictation is on."
             case .stop: return "Shows the Stop button's label."
             case .effort: return "Shows the effort level and the knob's pick."
@@ -569,6 +590,8 @@ extension Action {
         case .blank: return "Does nothing."
         case .custom: return "Runs the general action below."
         case .profile: return "Switches to the next profile. Hold to go back to Claude Code."
+        case .nextPage: return "Shows this profile's next page. Hold for the first page."
+        case .volume, .brightness, .knob: return "Only the knob does this."
         }
     }
 }

@@ -12,8 +12,8 @@ final class ActionRunner {
     private let sender: KeySender
     /// A script failed: flash its key red.
     var onFailure: (Int) -> Void = { _ in }
-    /// A Profile key was pressed: next profile, or back to Claude Code.
-    var onSwitchProfile: (Bool) -> Void = { _ in }
+    /// Actions the app itself carries out: profiles, pages, volume and brightness.
+    var onApp: (DeckAction) -> Void = { _ in }
 
     init(log: @escaping (String) -> Void) {
         self.log = log
@@ -56,8 +56,8 @@ final class ActionRunner {
                     log("open \(item)")
                     NSWorkspace.shared.open(url)
                 }
-            case .switchProfile(let next):
-                later { self.onSwitchProfile(next) }
+            case .switchProfile, .stepProfile, .switchPage, .volume, .brightness:
+                later { self.onApp(a) }
             case .runShortcut(let name):
                 later { self.process("/usr/bin/shortcuts", ["run", name], label: "shortcut \(name)", key: nil) }
             case .runScript(let path, let key):

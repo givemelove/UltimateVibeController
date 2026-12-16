@@ -233,3 +233,87 @@ final class ProfileTests: XCTestCase {
         XCTAssertTrue(deck.face(forKey: key).contains("PROFILE 2"))
     }
 }
+
+/// Pages in a profile and the knob's modes.
+final class PageAndKnobTests: XCTestCase {
+    var dir: URL!
+    var store: ConfigStore!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("pages-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let config = dir.appendingPathComponent("config.json")
+        try! Data(ConfigTests.liveConfig.utf8).write(to: config)
+        store = ConfigStore(url: dir.appendingPathComponent("deck.json"), layoutURL: dir.appendingPathComponent("none.json"), configURL: config)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func deck() -> DeckController {
+        DeckController(keyMap: store.keyMap, config: store.config, store: SessionStore(cfg: SessionConfig(), file: nil))
+    }
+
+    func testPagesAddRemoveMoveAndShow() throws {
+        try store.update { $0.addPage(profile: "Claude Code", orientation: .knobRight) }
+        try store.update { $0.addPage(profile: "Claude Code", orientation: .knobRight) }
+        XCTAssertEqual(store.profile.pages.count, 3)
+        let first = store.keyMap
+        store.pageIndex = 1
+        XCTAssertNotEqual(store.keyMap, first)
+        XCTAssertEqual(store.keyMap.keys.filter { $0.action == .nextPage }.count, 1)
+        // Edits go to the page on show.
+        try store.updatePage { $0.keys[0] = KeySpec(.approve) }
+        XCTAssertEqual(store.document.profiles[0].pages[1].keys[0].action, .approve)
+        XCTAssertEqual(store.document.profiles[0].pages[0].keys[0].action, .slot)
+        try store.update { $0.movePageEarlier(profile: "Claude Code", at: 1) }
+        XCTAssertEqual(store.document.profiles[0].pages[0].keys[0].action, .approve)
+        var doc = store.document
+        try doc.removePage(profile: "Claude Code", at: 0)
+        try doc.removePage(profile: "Claude Code", at: 0)
+        XCTAssertThrowsError(try doc.removePage(profile: "Claude Code", at: 0))
+        // A page index past the end shows the last page.
+        try store.update { $0 = doc }
+        store.pageIndex = 5
+        XCTAssertEqual(store.page, store.profile.pages[0])
+        XCTAssertEqual(try DeckDocument.parse(store.document.json()), store.document)
+    }
+
+    func testNextPageKeyAndTheSessionPageKeyStaySeparate() throws {
+        try store.update { $0.addPage(profile: "Claude Code", orientation: .knobRight) }
+        let d = deck()
+        let sessionPage = store.keyMap.keys.first { $0.action == .page }!.index
+        XCTAssertEqual(d.press(key: sessionPage, heldMs: 100), [], "the session Page key pages sessions inside the deck")
+        store.pageIndex = 1
+        let d2 = deck()
+        let next = store.keyMap.keys.first { $0.action == .nextPage }!.index
+        XCTAssertEqual(d2.press(key: next, heldMs: 100), [.switchPage(1)])
+        XCTAssertEqual(d2.press(key: next, heldMs: 900), [.switchPage(0)])
+        d2.profilePage = (1, 2)
+        XCTAssertTrue(d2.face(forKey: next).contains("PAGE 2/2"))
+    }
+
+    func testKnobModes() throws {
+        let cases: [(Action, [DeckAction], [DeckAction], [DeckAction])] = [
+            (.volume, [.volume(1)], [.volume(-1)], [.volume(0)]),
+            (.brightness, [.brightness(1)], [.brightness(-1)], []),
+            (.nextPage, [.switchPage(1)], [.switchPage(-1)], [.switchPage(0)]),
+            (.profile, [.stepProfile(1)], [.stepProfile(-1)], [.switchProfile(next: false)]),
+        ]
+        for (mode, up, down, press) in cases {
+            try store.updatePage { $0.knob = mode; $0.strip[2] = .knob }
+            let d = deck()
+            XCTAssertEqual(d.turn(3), up, "\(mode)")
+            XCTAssertEqual(d.turn(-1), down, "\(mode)")
+            XCTAssertEqual(d.pressKnob(), press, "\(mode)")
+        }
+        // The bar region shows the mode and its value.
+        try store.updatePage { $0.knob = .brightness }
+        XCTAssertTrue(deck().face(forStrip: 2).contains("LIGHT"))
+        XCTAssertTrue(deck().face(forStrip: 2).contains("60%"))
+        // Effort stays as it was, and Claude Code keeps it unless changed.
+        try store.updatePage { $0.knob = .effort }
+        let d = deck()
+        XCTAssertEqual(d.turn(1), [])
+        XCTAssertEqual(d.pressKnob(), [.type("/effort xhigh", enter: true)])
+        XCTAssertThrowsError(try store.updatePage { $0.keys[0] = KeySpec(.volume) })
+    }
+}

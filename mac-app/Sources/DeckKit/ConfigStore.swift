@@ -65,10 +65,13 @@ public final class ConfigStore {
     public var device: DeckDevice { document.devices[deviceIndex] }
     public var profileIndex: Int { document.profileIndex(named: device.profile) ?? 0 }
     public var profile: DeckProfile { document.profiles[profileIndex] }
-    public var page: DeckPage { profile.pages[0] }
+    /// The page of the active profile on the pad now. Not saved: a profile opens on its first page.
+    public var pageIndex = 0
+    var pageShown: Int { min(max(0, pageIndex), profile.pages.count - 1) }
+    public var page: DeckPage { profile.pages[pageShown] }
     public var hardware: DeviceProfile { document.hardware(device: device, base: base) }
     public var config: DeckConfig { document.config(device: device) }
-    public var layout: Layout { document.layout(device: device, base: base) }
+    public var layout: Layout { document.layout(device: device, page: pageShown, base: base) }
     /// The document is validated before it is kept, so its key map always resolves.
     public var keyMap: KeyMap { try! layout.keyMap(profile: hardware) }
 
@@ -96,8 +99,8 @@ public final class ConfigStore {
 
     /// Change the active profile's first page.
     public func updatePage(_ change: (inout DeckPage) -> Void) throws {
-        let i = profileIndex
-        try update { change(&$0.profiles[i].pages[0]) }
+        let i = profileIndex, n = pageShown
+        try update { change(&$0.profiles[i].pages[n]) }
     }
 
     public var canUndo: Bool { !undoStack.isEmpty }

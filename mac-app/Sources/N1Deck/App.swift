@@ -41,7 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configs.onChange = { [weak self] in self?.configChanged() }
         deck.imagesDir = configs.imagesURL
         runner.onFailure = { [weak self] key in self?.deck.failed(key: key); self?.paint() }
-        runner.onSwitchProfile = { [weak self] next in self?.switchProfile(next: next) }
+        runner.onApp = { [weak self] a in self?.appAction(a) }
         deck.profileName = configs.profile.name
         // Hand edits to deck.json apply without a restart.
         configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
@@ -146,16 +146,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setProfile(name)
     }
 
-    /// A Profile key: the next profile, or back to Claude Code.
-    private func switchProfile(next: Bool) {
+    /// Profile and page keys, and the knob's modes.
+    private func appAction(_ a: DeckAction) {
         let doc = configs.document
-        let name = next ? doc.nextProfile(device: configs.deviceIndex)
-            : (doc.profileIndex(named: DeckDocument.claudeProfile) != nil ? DeckDocument.claudeProfile : doc.profiles[0].name)
-        setProfile(name)
+        switch a {
+        case .switchProfile(let next):
+            setProfile(next ? doc.nextProfile(device: configs.deviceIndex)
+                       : (doc.profileIndex(named: DeckDocument.claudeProfile) != nil ? DeckDocument.claudeProfile : doc.profiles[0].name))
+        case .stepProfile(let d):
+            let i = configs.profileIndex, n = doc.profiles.count
+            setProfile(doc.profiles[((i + d) % n + n) % n].name)
+        case .switchPage(let d):
+            let n = configs.profile.pages.count
+            configs.pageIndex = d == 0 ? 0 : ((configs.pageIndex + d) % n + n) % n
+            configChanged()
+        case .volume(let d):
+            deck.volumeLevel = d == 0 ? SystemVolume.toggleMute() : SystemVolume.step(d)
+            paint()
+        case .brightness(let d):
+            try? configs.updateDevice { $0.brightness = min(100, max(0, $0.brightness + 5 * d)) }
+        default:
+            break
+        }
     }
 
     private func setProfile(_ name: String) {
         do {
+            configs.pageIndex = 0
             try configs.updateDevice { $0.profile = name }
             log("profile -> \(name)")
         } catch {
@@ -168,6 +185,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let model = SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) }
             model.previewBrightness = { [weak self] in self?.pad?.connection?.setBrightness($0) }
             model.toggleLogin = { [weak self] in self?.toggleLogin() }
+            model.pageShown = { [weak self] n in
+                guard let self else { return }
+                configs.pageIndex = n
+                configChanged()
+            }
             model.padStatus = statusLine.title
             model.firmware = firmware
             model.readFirmware = { [weak self] in self?.readFirmware() }
@@ -212,6 +234,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = configs.config
         deck.apply(config: config)
         deck.profileName = configs.profile.name
+        deck.profilePage = (configs.pageIndex, configs.profile.pages.count)
+        if configs.page.knob == .volume || configs.page.strip.contains(.knob) { deck.volumeLevel = SystemVolume.level() }
         sessions.setConfig(SessionConfig(config))
         deck.setKeyMap(configs.keyMap)
         pad?.connection?.setBrightness(config.brightness)
