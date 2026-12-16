@@ -104,3 +104,52 @@ extension DeckDocument {
         return profiles[(i + 1) % profiles.count].name
     }
 }
+
+/// A profile in a file of its own (.n1profile): the profile, as deck.json writes it, with the
+/// images its faces use inside. Script files are not carried.
+public enum ProfileFile {
+    public static let fileExtension = "n1profile"
+
+    public static func export(_ name: String, from doc: DeckDocument, images: URL) throws -> Data {
+        guard let p = doc.profileIndex(named: name).map({ doc.profiles[$0] }) else { throw DeckDocument.Problem("there is no profile named \(name)") }
+        var one = doc
+        one.profiles = [p]
+        one.devices = [doc.devices[0]]
+        one.devices[0].profile = p.name
+        let deck = try JSONSerialization.jsonObject(with: one.json())
+        var files: [String: String] = [:]
+        for page in p.pages {
+            for k in page.keys {
+                guard let file = k.face?.image, let data = try? Data(contentsOf: images.appendingPathComponent(file)) else { continue }
+                files[file] = data.base64EncodedString()
+            }
+        }
+        return try JSONSerialization.data(withJSONObject: ["n1profile": 1, "deck": deck, "images": files],
+                                          options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+    }
+
+    /// Add the profile in a file to the document, renamed if its name is taken, and copy its
+    /// images into the images folder. Nothing changes when the file is broken.
+    public static func importing(_ data: Data, into doc: DeckDocument, images: URL, base: DeviceProfile = .n1) throws -> (DeckDocument, String) {
+        guard let top = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], top["n1profile"] as? Int == 1,
+              let deck = top["deck"] else { throw DeckDocument.Problem("this is not an N1 Deck profile file") }
+        let inner = try DeckDocument.parse(JSONSerialization.data(withJSONObject: deck))
+        try inner.validate(base: base)
+        guard var profile = inner.profiles.first else { throw DeckDocument.Problem("the file holds no profile") }
+        var files: [String: Data] = [:]
+        for (name, b64) in top["images"] as? [String: String] ?? [:] {
+            guard !name.contains("/"), let d = Data(base64Encoded: b64) else { throw DeckDocument.Problem("the image \(name) in the file is broken") }
+            files[name] = d
+        }
+        profile.name = doc.freeName(profile.name)
+        var out = doc
+        out.profiles.append(profile)
+        try out.validate(base: base)
+        if !files.isEmpty { try FileManager.default.createDirectory(at: images, withIntermediateDirectories: true) }
+        for (name, d) in files {
+            let url = images.appendingPathComponent(name)
+            if (try? Data(contentsOf: url)) != d { try d.write(to: url, options: .atomic) }
+        }
+        return (out, profile.name)
+    }
+}

@@ -182,10 +182,11 @@ struct PadPane: View {
                     .pickerStyle(.segmented)
                     .frame(width: 160)
                     Text(model.editor.mode == .edit
-                         ? "Click a control to select it. Drag a key onto another to swap them."
+                         ? "Click to select. Drag a key onto another to swap."
                          : "Click to press, hold to hold. Scroll over the knob to turn it.")
-                        .font(.callout).foregroundStyle(.secondary)
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(1)
                     Spacer()
+                    TurnBar(model: model)
                 }
                 PadCanvas(model: model)
             }

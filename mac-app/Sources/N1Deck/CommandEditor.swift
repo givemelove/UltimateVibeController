@@ -257,6 +257,9 @@ struct ProfileBar: View {
                 Button("Duplicate") { model.edit { let d = configs.deviceIndex; try configs.update { $0.duplicateProfile(current, device: d) } } }
                 Button("Rename…") { newName = current; renaming = true }
                 Divider()
+                Button("Export…") { export() }
+                Button("Import…") { importFile() }
+                Divider()
                 Button(current == DeckDocument.claudeProfile ? "Reset to the Claude Code Layout" : "Reset to Blank") {
                     model.edit { let o = configs.device.orientation; try configs.update { $0.resetProfile(current, orientation: o, base: configs.base) } }
                 }
@@ -281,6 +284,28 @@ struct ProfileBar: View {
                 }
             }
             Button("Cancel", role: .cancel) {}
+        }
+    }
+}
+
+extension ProfileBar {
+    func export() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "\(current).\(ProfileFile.fileExtension)"
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.edit { try ProfileFile.export(current, from: configs.document, images: configs.imagesURL).write(to: url, options: .atomic) }
+    }
+
+    func importFile() {
+        let panel = NSOpenPanel()
+        panel.message = "Choose an N1 Deck profile (.\(ProfileFile.fileExtension))"
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.edit {
+            let (doc, name) = try ProfileFile.importing(Data(contentsOf: url), into: configs.document, images: configs.imagesURL, base: configs.base)
+            configs.pageIndex = 0
+            try configs.update { $0 = doc; $0.devices[configs.deviceIndex].profile = name }
         }
     }
 }
@@ -319,4 +344,27 @@ struct PageBar: View {
         }
         .buttonStyle(.borderless)
     }
+}
+
+/// Turn the drawn pad to match how it sits on the desk. Bindings stay on their buttons.
+struct TurnBar: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        let o = model.configs.device.orientation
+        HStack(spacing: 6) {
+            Button { turn(o, -1) } label: { Image(systemName: "rotate.left") }.help("Turn the pad a quarter turn to the left")
+            Menu(o.title) {
+                ForEach(Orientation.allCases, id: \.self) { x in
+                    Button(x.title) { set(x) }
+                }
+            }
+            .fixedSize()
+            Button { turn(o, 1) } label: { Image(systemName: "rotate.right") }.help("Turn the pad a quarter turn to the right")
+        }
+        .buttonStyle(.borderless)
+    }
+
+    func turn(_ o: Orientation, _ d: Int) { set(Orientation(turns: o.turns + d)) }
+    func set(_ o: Orientation) { model.edit { try model.configs.updateDevice { $0.orientation = o } } }
 }

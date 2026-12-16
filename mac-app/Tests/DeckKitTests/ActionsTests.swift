@@ -317,3 +317,52 @@ final class PageAndKnobTests: XCTestCase {
         XCTAssertThrowsError(try store.updatePage { $0.keys[0] = KeySpec(.volume) })
     }
 }
+
+/// Exporting a profile to a file and importing it, with its images.
+final class ProfileFileTests: XCTestCase {
+    var dir: URL!
+    var store: ConfigStore!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("pfile-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let config = dir.appendingPathComponent("config.json")
+        try! Data(ConfigTests.liveConfig.utf8).write(to: config)
+        store = ConfigStore(url: dir.appendingPathComponent("deck.json"), layoutURL: dir.appendingPathComponent("none.json"), configURL: config)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func testExportThenImportGivesTheSameProfileAndImages() throws {
+        try FileManager.default.createDirectory(at: store.imagesURL, withIntermediateDirectories: true)
+        let pic = Data([1, 2, 3, 4])
+        try pic.write(to: store.imagesURL.appendingPathComponent("abc-pic.png"))
+        try store.update { doc in
+            doc.newProfile(device: 0)
+            doc.profiles[1].pages[0].keys[0] = KeySpec(.text("/review", enter: true, to: .claude))
+            doc.profiles[1].pages[0].keys[0].face = KeyFace(image: "abc-pic.png", label: "Rev")
+        }
+        let data = try ProfileFile.export("Profile", from: store.document, images: store.imagesURL)
+
+        // Into another Mac's deck folder.
+        let other = dir.appendingPathComponent("other", isDirectory: true)
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        let target = DeckDocument.imported(layout: nil, config: DeckConfig())
+        let (doc, name) = try ProfileFile.importing(data, into: target, images: other.appendingPathComponent("images"))
+        XCTAssertEqual(name, "Profile")
+        XCTAssertEqual(doc.profiles[1], store.document.profiles[1])
+        XCTAssertEqual(try Data(contentsOf: other.appendingPathComponent("images/abc-pic.png")), pic)
+
+        // A name that is taken gets a number.
+        let (twice, second) = try ProfileFile.importing(data, into: doc, images: other.appendingPathComponent("images"))
+        XCTAssertEqual(second, "Profile 2")
+        XCTAssertEqual(twice.profiles.count, 3)
+    }
+
+    func testABrokenFileChangesNothing() {
+        let images = dir.appendingPathComponent("imgs")
+        for bad in ["{", #"{"n1profile":1}"#, #"{"n1profile":1,"deck":{"version":2}}"#, #"{"n1profile":1,"deck":{},"images":{"../x":"AA=="}}"#] {
+            XCTAssertThrowsError(try ProfileFile.importing(Data(bad.utf8), into: store.document, images: images), bad)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: images.path))
+    }
+}
