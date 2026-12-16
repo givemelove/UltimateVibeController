@@ -72,6 +72,53 @@ public enum SendKeys {
     }
 }
 
+extension SendKeys {
+    static let symbols: [String: String] = [
+        "ENTER": "↩", "RETURN": "↩", "ESC": "⎋", "ESCAPE": "⎋", "BACKSPACE": "⌫", "BS": "⌫", "DEL": "⌦", "DELETE": "⌦",
+        "TAB": "⇥", "UP": "↑", "DOWN": "↓", "LEFT": "←", "RIGHT": "→", "HOME": "↖", "END": "↘", "SPACE": "Space",
+    ]
+
+    /// A recorded key press in SendKeys form, or nil for a key it cannot send.
+    /// flags are the event's modifier flags; chars the characters with no modifiers applied.
+    public static func record(keyCode: CGKeyCode, chars: String, flags: CGEventFlags) -> String? {
+        var mods = ""
+        if flags.contains(.maskControl) { mods += "^" }
+        if flags.contains(.maskAlternate) { mods += "%" }
+        if flags.contains(.maskShift) { mods += "+" }
+        if flags.contains(.maskCommand) { mods += "#" }
+        let preferred = ["ENTER", "ESC", "BACKSPACE", "DEL", "TAB", "UP", "DOWN", "LEFT", "RIGHT", "HOME", "END", "SPACE"]
+        if let name = preferred.first(where: { named[$0] == keyCode }) { return mods + "{\(name)}" }
+        let lower = chars.lowercased()
+        guard lower.count == 1, let c = lower.first, SendKeys.chars[c] != nil, !"{}^+%#".contains(c) else { return nil }
+        return mods + lower
+    }
+
+    /// A shortcut as the Mac writes it: "#{ENTER}{WAIT 450}#{ENTER}" -> "⌘↩, 450 ms, ⌘↩".
+    public static func display(_ keys: String) -> String {
+        var parts: [String] = []
+        var mods = Set<Character>()
+        func modText() -> String { [("^", "⌃"), ("%", "⌥"), ("+", "⇧"), ("#", "⌘")].filter { mods.contains($0.0) }.map(\.1).joined() }
+        var i = keys.startIndex
+        while i < keys.endIndex {
+            let c = keys[i]
+            if modifiers[c] != nil { mods.insert(c); i = keys.index(after: i); continue }
+            var key = String(c).uppercased()
+            if c == "{", let close = keys[i...].firstIndex(of: "}") {
+                let name = String(keys[keys.index(after: i)..<close])
+                i = keys.index(after: close)
+                let words = name.split(separator: " ")
+                if words.count == 2, words[0].uppercased() == "WAIT" { parts.append("\(words[1]) ms"); mods = []; continue }
+                key = symbols[name.uppercased()] ?? name.uppercased()
+            } else {
+                i = keys.index(after: i)
+            }
+            parts.append(modText() + key)
+            mods = []
+        }
+        return parts.joined(separator: ", ")
+    }
+}
+
 /// Sends keystrokes and text to the Claude app, one command at a time, in order.
 public final class KeySender {
     public static let claudeBundleId = "com.anthropic.claudefordesktop"

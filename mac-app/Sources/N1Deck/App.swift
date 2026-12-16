@@ -28,7 +28,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var configTimer: Timer?
     private var refreshing = false
     private let refreshQueue = DispatchQueue(label: "deck.refresh", qos: .utility)
-    private var downAt: [String: Date] = [:]
+    private lazy var input = PadInput(deck: deck) { [log] in log($0) }
+    private var settings: SettingsWindowController?
 
     func applicationDidFinishLaunching(_ note: Notification) {
         log("starting, app \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
@@ -40,8 +41,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.configs.checkForEdits() }
         }
-        if !KeySender.checkAccess(prompt: true) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
+        // A trial build in another folder (N1DECK_DIR) does not ask for Accessibility.
+        let trial = ProcessInfo.processInfo.environment["N1DECK_DIR"] != nil
+        if !KeySender.checkAccess(prompt: !trial) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
         claimPad()
+        if CommandLine.arguments.contains("--settings") { openSettings() }
+        // --settings-png out.png [pane]: draw the settings window to a file and quit (for checking the look).
+        if let i = CommandLine.arguments.firstIndex(of: "--settings-png"), i + 1 < CommandLine.arguments.count {
+            openSettings()
+            if i + 2 < CommandLine.arguments.count, let pane = SettingsModel.Pane(rawValue: CommandLine.arguments[i + 2]) {
+                settings?.model.pane = pane
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [self] in
+                settings?.snapshot(to: URL(fileURLWithPath: CommandLine.arguments[i + 1]))
+                NSApp.terminate(nil)
+            }
+        }
     }
 
     func applicationWillTerminate(_ note: Notification) {
@@ -65,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(problemLine)
         menu.addItem(accessLine)
         menu.addItem(.separator())
+        menu.addItem(item("Settings…", #selector(openSettings), ","))
         let orientation = NSMenuItem(title: "Orientation", action: nil, keyEquivalent: "")
         for o in Orientation.allCases {
             let item = NSMenuItem(title: o.title, action: #selector(pickOrientation(_:)), keyEquivalent: "")
@@ -109,6 +125,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
+    @objc private func openSettings() {
+        if settings == nil {
+            settings = SettingsWindowController(model: SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) })
+        }
+        settings?.show()
+    }
+
     @objc private func openConfig() { NSWorkspace.shared.open(configs.url) }
     /// Start at login through the system's login items. Off until turned on.
     @objc private func toggleLogin() {
@@ -139,6 +162,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pad?.connection?.setBrightness(config.brightness)
         painter.reset()
         paint()
+        settings?.model.configChanged()
     }
 
     // MARK: one driver at a time
@@ -207,33 +231,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: input
 
-    private func handle(_ events: [PadProtocol.Event]) {
-        for e in events {
-            switch e {
-            case .key(let i, true): downAt["key:\(i)"] = Date()
-            case .key(let i, false):
-                let held = Date().timeIntervalSince(downAt.removeValue(forKey: "key:\(i)") ?? Date()) * 1000
-                guard i < deck.keyMap.keys.count else { log("press on unmapped key \(i)"); continue }
-                let k = deck.keyMap.keys[i]
-                log("press key \(i + 1) -> \(k.action.rawValue)\(k.slot.map { " #\($0 + 1)" } ?? "")\(held > DeckController.holdMs ? " HOLD" : "") \(Int(held))ms")
-                runner.run(deck.press(key: i, heldMs: held))
-                paint()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
-            case .round(let i, true): downAt["round:\(i)"] = Date()
-            case .round(let i, false):
-                let held = Date().timeIntervalSince(downAt.removeValue(forKey: "round:\(i)") ?? Date()) * 1000
-                log("press round \(i + 1)\(held > DeckController.holdMs ? " HOLD" : "") \(Int(held))ms")
-                runner.run(deck.press(round: i, heldMs: held))
-                paint()
-            case .knob(let delta):
-                deck.turn(delta)
-                paint()
-            case .knobPress(true):
-                runner.run(deck.pressKnob())
-                paint()
-            default:
-                break
-            }
+    /// Events from the pad or from the settings window's on-screen pad.
+    func handle(_ events: [PadProtocol.Event]) {
+        runner.run(input.handle(events))
+        paint()
+        if events.contains(where: { if case .key(_, false) = $0 { return true }; return false }) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { self.refresh() }
         }
     }
 
@@ -247,6 +250,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func paint() {
+        if settings?.window?.isVisible == true { settings?.model.refresh() }
         guard let conn = pad?.connection else { return }
         painter.paint(deck, on: conn)
     }

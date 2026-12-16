@@ -1,0 +1,71 @@
+// The settings window's pad editor, without the window: which control is selected, what it
+// can be set to, swaps, and the on-screen pad's presses. Every change goes through the config
+// store, so it is validated, saved and can be undone.
+import CoreGraphics
+import Foundation
+
+public final class PadEditor {
+    public enum Mode { case edit, press }
+
+    public let store: ConfigStore
+    public var selection: Control?
+    public var mode: Mode = .edit
+
+    public init(store: ConfigStore) { self.store = store }
+
+    public var geometry: PadGeometry { store.hardware.geometry }
+    public var orientation: Orientation { store.device.orientation }
+
+    /// The control under a point on the drawn pad, in millimetres as you see it.
+    public func control(at p: CGPoint) -> Control? { geometry.control(at: p, orientation) }
+
+    public func binding(_ c: Control) -> KeySpec { store.page.binding(c) ?? KeySpec(.blank) }
+
+    /// The actions this control can be set to.
+    public func actions(for c: Control) -> [Action] { Action.allowed(on: c.kind) }
+
+    /// Only grid keys take their own shortcut, and only for actions that send one.
+    public func takesShortcut(_ c: Control) -> Bool {
+        c.kind == .key && binding(c).action.shortcutName != nil
+    }
+
+    /// Click in edit mode: select the control (or nothing).
+    public func select(at p: CGPoint) { selection = control(at: p) }
+
+    /// Set the selected control's action. A shortcut set for the old action is dropped.
+    public func setAction(_ a: Action) throws {
+        guard let c = selection else { return }
+        try store.updatePage { $0.set(c, KeySpec(a)) }
+    }
+
+    /// Set the selected key's own shortcut, or nil for the action's usual one.
+    public func setShortcut(_ keys: String?) throws {
+        guard let c = selection else { return }
+        let spec = KeySpec(binding(c).action, keys: keys)
+        try store.updatePage { $0.set(c, spec) }
+    }
+
+    /// Swap two keys' bindings. Only grid keys swap.
+    public func swap(_ a: Control, _ b: Control) throws {
+        guard case .key = a, case .key = b, a != b else { return }
+        let first = binding(a), second = binding(b)
+        try store.updatePage { $0.set(a, second); $0.set(b, first) }
+        selection = b
+    }
+
+    /// A drag in edit mode from one point to another: a key dropped on a key swaps them.
+    public func drag(from: CGPoint, to: CGPoint) throws {
+        guard let a = control(at: from), let b = control(at: to) else { return }
+        try swap(a, b)
+    }
+
+    /// The pad events a press on the drawn pad stands for, as the pad would send them.
+    public func events(_ c: Control, down: Bool) -> [PadProtocol.Event] {
+        switch c {
+        case .key(let i): return [.key(index: i, down: down)]
+        case .round(let i): return [.round(index: i, down: down)]
+        case .knob: return [.knobPress(down: down)]
+        case .strip: return []
+        }
+    }
+}
