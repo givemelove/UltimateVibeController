@@ -83,6 +83,27 @@ final class SettingsModel: ObservableObject {
         refresh()
     }
 
+    /// Set a control to an action from the palette (a click on a tile, or a tile dropped on the pad).
+    func apply(_ pick: ActionChoice, to c: Control) {
+        editor.selection = c
+        guard ActionChoice.all(for: editor.actions(for: c)).contains(pick) else {
+            refusal = "\(pick.title) does nothing on \(c.title.lowercased())."
+            NSSound.beep()
+            objectWillChange.send()
+            return
+        }
+        switch pick {
+        case .action(let a): edit { try editor.setAction(a) }
+        case .general(.script):
+            let panel = NSOpenPanel()
+            panel.message = "Choose an executable or AppleScript file"
+            NSApp.activate(ignoringOtherApps: true)
+            guard panel.runModal() == .OK, let path = panel.url?.path else { objectWillChange.send(); return }
+            edit { try editor.setCommand(.script(path)) }
+        case .general(let k): edit { try editor.setCommand(k.starter) }
+        }
+    }
+
     /// Run an edit, keeping its refusal for the window to show.
     func edit(_ change: () throws -> Void) {
         do {
@@ -247,6 +268,12 @@ struct PadCanvas: View {
                 .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in began(v.startLocation, fit) }
                     .onEnded { v in ended(v.startLocation, v.location, fit) })
+                .dropDestination(for: String.self) { items, p in
+                    guard model.editor.mode == .edit, let pick = items.first.flatMap(ActionChoice.init(id:)),
+                          let c = model.editor.control(at: fit.mm(p)), c.kind == .key || c.kind == .round else { return false }
+                    model.apply(pick, to: c)
+                    return true
+                }
                 .onContinuousHover { phase in
                     if case .active(let p) = phase { hover = fit.mm(p) } else { hover = nil }
                 }
@@ -364,32 +391,16 @@ struct PadCanvas: View {
 struct Inspector: View {
     @ObservedObject var model: SettingsModel
 
-    /// One entry in the action menu: a built-in action or a kind of general action.
-    enum Choice: Hashable {
-        case action(Action)
-        case general(Command.Kind)
-    }
-
-    func choice(_ spec: KeySpec) -> Choice {
-        spec.action == .custom ? .general(spec.command?.kind ?? .shortcut) : .action(spec.action)
-    }
-
-    func choose(_ c: Choice) {
-        switch c {
-        case .action(let a): model.edit { try model.editor.setAction(a) }
-        case .general(.script):
-            guard let path = pickScript() else { return }
-            model.edit { try model.editor.setCommand(.script(path)) }
-        case .general(let k): model.edit { try model.editor.setCommand(k.starter) }
-        }
-    }
-
     func pickScript() -> String? {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
         panel.message = "Choose an executable or AppleScript file"
         NSApp.activate(ignoringOtherApps: true)
         return panel.runModal() == .OK ? panel.url?.path : nil
+    }
+
+    func choice(_ spec: KeySpec) -> ActionChoice {
+        spec.action == .custom ? .general(spec.command?.kind ?? .shortcut) : .action(spec.action)
     }
 
     var body: some View {
@@ -400,18 +411,11 @@ struct Inspector: View {
                 Text(c.title).font(.title2.weight(.semibold))
                 Text(where_(c)).font(.callout).foregroundStyle(.secondary)
                 Divider()
-                Text(model.editor.takesHold(c) ? "Tap" : "Action").font(.headline)
-                Picker("", selection: Binding(get: { choice(spec) }, set: choose)) {
-                    Section("Claude") {
-                        ForEach(model.editor.actions(for: c).filter { $0 != .custom }, id: \.self) { a in Text(a.title).tag(Choice.action(a)) }
-                    }
-                    if model.editor.actions(for: c).contains(.custom) {
-                        Section("General") {
-                            ForEach(Command.Kind.allCases.filter { $0 != .wait }, id: \.self) { k in Text(k.title).tag(Choice.general(k)) }
-                        }
-                    }
+                Text(c.kind == .strip ? "What it shows" : c.kind == .knob ? "What the knob does"
+                     : model.editor.takesHold(c) ? "When tapped" : "What it does").font(.headline)
+                ActionPalette(model: model, choices: ActionChoice.all(for: model.editor.actions(for: c)), selected: choice(spec)) { pick in
+                    model.apply(pick, to: c)
                 }
-                .labelsHidden()
                 if spec.action == .custom, let command = spec.command {
                     CommandEditor(model: model, command: command) { new in model.edit { try model.editor.setCommand(new) } }
                 } else {
@@ -420,17 +424,17 @@ struct Inspector: View {
                 }
                 if let name = spec.action.shortcutName, c.kind == .key || c.kind == .round {
                     Divider()
-                    Text("Shortcut").font(.headline)
+                    Text("Keys it presses").font(.headline)
                     shortcutRow(c, spec, name)
                 }
                 if c.kind == .key, spec.action != .slot {
                     Divider()
-                    Text("Face").font(.headline)
+                    Text("What the key shows").font(.headline)
                     FaceEditor(model: model, face: spec.face)
                 }
                 if model.editor.takesHold(c) {
                     Divider()
-                    Text("Hold").font(.headline)
+                    Text("When held (longer than 0.7 s)").font(.headline)
                     Picker("", selection: Binding(get: { spec.hold?.kind }, set: { k in
                         model.edit { try model.editor.setHold(k.map { $0 == .script ? (pickScript().map(Command.script) ?? spec.hold ?? $0.starter) : $0.starter }) }
                     })) {
@@ -443,9 +447,10 @@ struct Inspector: View {
                     }
                 }
             } else {
-                Text("Select a control").font(.title2.weight(.semibold))
-                Text("Click a key, a round button, a bar region or the knob on the pad to see what it does.")
-                    .font(.callout).foregroundStyle(.secondary)
+                Text("Actions").font(.title2.weight(.semibold))
+                Text("Drag an action onto a key or round button. Or click a control on the pad to see and change what it does.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                ActionPalette(model: model, choices: ActionChoice.all(for: Action.allowed(on: .key)), selected: nil) { _ in }
             }
             if let refusal = model.refusal {
                 Label(refusal, systemImage: "xmark.octagon.fill").foregroundStyle(.red).font(.callout)

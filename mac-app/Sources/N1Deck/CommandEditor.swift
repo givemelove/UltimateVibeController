@@ -368,3 +368,135 @@ struct TurnBar: View {
     func turn(_ o: Orientation, _ d: Int) { set(Orientation(turns: o.turns + d)) }
     func set(_ o: Orientation) { model.edit { try model.configs.updateDevice { $0.orientation = o } } }
 }
+
+/// One tile in the action palette: a built-in action or a kind of general action.
+enum ActionChoice: Hashable {
+    case action(Action)
+    case general(Command.Kind)
+
+    /// The tiles for a control that allows these actions, built-in ones first.
+    static func all(for allowed: [Action]) -> [ActionChoice] {
+        allowed.filter { $0 != .custom }.map(ActionChoice.action)
+            + (allowed.contains(.custom) ? Command.Kind.allCases.filter { $0 != .wait }.map(ActionChoice.general) : [])
+    }
+
+    /// For dragging: "a:approve" or "c:text".
+    var id: String {
+        switch self {
+        case .action(let a): return "a:\(a.rawValue)"
+        case .general(let k): return "c:\(k.rawValue)"
+        }
+    }
+
+    init?(id: String) {
+        let parts = id.split(separator: ":", maxSplits: 1).map(String.init)
+        guard parts.count == 2 else { return nil }
+        if parts[0] == "a", let a = Action(rawValue: parts[1]) { self = .action(a) }
+        else if parts[0] == "c", let k = Command.Kind(rawValue: parts[1]) { self = .general(k) }
+        else { return nil }
+    }
+
+    var title: String {
+        switch self {
+        case .action(let a): return a.title
+        case .general(let k): return k.shortTitle
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .action(let a):
+            switch a {
+            case .slot: return "rectangle.stack"
+            case .new: return "bolt"
+            case .approve: return "checkmark.circle"
+            case .reject: return "xmark.circle"
+            case .stop: return "stop.circle"
+            case .archive: return "archivebox"
+            case .compact: return "arrow.down.right.and.arrow.up.left"
+            case .model: return "cube"
+            case .next: return "bell"
+            case .project: return "folder"
+            case .page: return "doc.on.doc"
+            case .effort: return "gauge.with.dots.needle.67percent"
+            case .voice: return "mic"
+            case .blank: return "circle.dashed"
+            case .custom: return "sparkles"
+            case .profile: return "person.crop.rectangle"
+            case .nextPage: return "book.pages"
+            case .volume: return "speaker.wave.2"
+            case .brightness: return "sun.max"
+            case .knob: return "dial.medium"
+            case .board: return "chart.bar"
+            }
+        case .general(let k):
+            switch k {
+            case .shortcut: return "command"
+            case .text: return "textformat"
+            case .open: return "arrow.up.forward.app"
+            case .shortcuts: return "square.2.layers.3d"
+            case .script: return "chevron.left.forwardslash.chevron.right"
+            case .sequence: return "list.number"
+            case .wait: return "hourglass"
+            }
+        }
+    }
+}
+
+extension Command.Kind {
+    var shortTitle: String {
+        switch self {
+        case .shortcut: return "Shortcut"
+        case .text: return "Type text"
+        case .open: return "Open"
+        case .shortcuts: return "Shortcuts"
+        case .script: return "Script"
+        case .sequence: return "Sequence"
+        case .wait: return "Wait"
+        }
+    }
+}
+
+/// Actions as tiles with icons. Click one to set it on the selected control; drag one onto a
+/// key or round button on the pad.
+struct ActionPalette: View {
+    @ObservedObject var model: SettingsModel
+    let choices: [ActionChoice]
+    let selected: ActionChoice?
+    let pick: (ActionChoice) -> Void
+
+    var body: some View {
+        let builtIn = choices.filter { if case .action = $0 { return true }; return false }
+        let general = choices.filter { if case .general = $0 { return true }; return false }
+        VStack(alignment: .leading, spacing: 8) {
+            if !builtIn.isEmpty { section("Claude", builtIn) }
+            if !general.isEmpty { section("General", general) }
+        }
+    }
+
+    func section(_ title: String, _ list: [ActionChoice]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+                ForEach(list, id: \.self) { c in tile(c) }
+            }
+        }
+    }
+
+    func tile(_ c: ActionChoice) -> some View {
+        let on = c == selected
+        return Button { pick(c) } label: {
+            VStack(spacing: 4) {
+                Image(systemName: c.symbol).font(.system(size: 17)).frame(height: 20)
+                Text(c.title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(RoundedRectangle(cornerRadius: 7).fill(on ? Color.accentColor.opacity(0.22) : Color.secondary.opacity(0.09)))
+            .overlay(RoundedRectangle(cornerRadius: 7).stroke(on ? Color.accentColor : .clear, lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .draggable(c.id)
+        .help(c.title)
+    }
+}
