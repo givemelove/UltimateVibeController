@@ -29,6 +29,25 @@ final class SettingsTests: XCTestCase {
             // Round button 1 is Voice: the first press starts dictation, the second sends with the voice timings.
             XCTAssertEqual(a.press(round: 0, heldMs: 0), b.press(round: 0, heldMs: 0), spec.configKey)
             XCTAssertEqual(a.press(round: 0, heldMs: 900), b.press(round: 0, heldMs: 900), spec.configKey)
+            // And a tap to send, which voiceTapSends and voiceSendMs decide.
+            _ = a.press(round: 0, heldMs: 0); _ = b.press(round: 0, heldMs: 0)
+            XCTAssertEqual(a.press(round: 0, heldMs: 0), b.press(round: 0, heldMs: 0), spec.configKey)
+        }
+    }
+
+    func testEffortWaitReachesTheKnob() throws {
+        for wait in [0.0, 500, 3000] {
+            var doc = DeckDocument.imported(layout: nil, config: DeckConfig())
+            doc.settings["effortApplyMs"] = .number(wait)
+            let time = Clock()
+            let map = try Layout.default(config: DeckConfig()).keyMap()
+            let a = DeckController(keyMap: map, config: doc.config(device: doc.devices[0]), store: SessionStore(cfg: SessionConfig(), file: nil), now: { time.now })
+            let b = DeckController(keyMap: map, config: DeckConfig(raw: ["effortApplyMs": wait]), store: SessionStore(cfg: SessionConfig(), file: nil), now: { time.now })
+            a.turn(1); b.turn(1)
+            for _ in 0..<8 {
+                time.now = time.now.addingTimeInterval(0.6)
+                XCTAssertEqual(a.due(), b.due(), "\(wait)")
+            }
         }
     }
 

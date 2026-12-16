@@ -92,12 +92,13 @@ public final class HIDPad {
         onConnect?(conn)
     }
 
-    /// Read the firmware version: a GET_REPORT for input report 0, which only reads. It runs
-    /// off the main thread so a pad that does not answer cannot stall the app.
+    /// Read the firmware version: a GET_REPORT for input report 0, which only reads. It runs on
+    /// the write queue between writes, so it never lands inside an image, and off the main thread
+    /// so a pad that does not answer cannot stall the app.
     public func readFirmware(_ done: @escaping (String) -> Void) {
-        guard let dev = device else { return }
+        guard let dev = device, let conn = connection else { return }
         let size = profile.inputReportSize
-        DispatchQueue.global(qos: .utility).async {
+        conn.between {
             var buffer = [UInt8](repeating: 0, count: size)
             var length = CFIndex(size)
             let rc = IOHIDDeviceGetReport(dev, kIOHIDReportTypeInput, 0, &buffer, &length)

@@ -298,13 +298,24 @@ public struct DeckDocument: Equatable {
         let usable = layout.flatMap { (try? $0.keyMap(profile: base)) != nil ? $0 : nil }
         let seen = usable ?? Layout.default(config: config, profile: base)
         let upright = seen.turned(to: .knobTop, profile: base)
-        let page = DeckPage(keys: upright.grid.flatMap { $0 }, round: upright.round, strip: upright.strip)
+        // v0.1 let some things through that do nothing; leave them out so the document is valid.
+        func fit(_ list: [Action], _ kind: Control.Kind, _ count: Int) -> [Action] {
+            let kept = list.prefix(count).map { Action.allowed(on: kind).contains($0) ? $0 : .blank }
+            return kept + Array(repeating: .blank, count: count - kept.count)
+        }
+        let keys = upright.grid.flatMap { $0 }.map { k -> KeySpec in
+            guard let keys = k.keys, k.action.shortcutName != nil, (try? SendKeys.parse(keys)) != nil, !keys.isEmpty else { return KeySpec(k.action) }
+            return k
+        }
+        let page = DeckPage(keys: keys, round: fit(upright.round, .round, base.roundIds.count),
+                            strip: fit(upright.strip, .strip, base.stripCount))
         let theme = config.string("keyTheme") == "dark" ? "dark" : "light"
         let profile = DeckProfile(name: "Claude Code", keyTheme: theme, pages: [page])
         let device = DeckDevice(id: unknownSerial, name: "N1", model: "n1", orientation: seen.orientation,
-                                brightness: config.brightness, profile: profile.name,
-                                keyPx: config.int("keyPx"), stripPx: config.int("stripPx"),
-                                slotScheme: config.slotScheme, modeByte: config.int("modeByte"))
+                                brightness: min(100, max(0, config.brightness)), profile: profile.name,
+                                keyPx: config.keyPx, stripPx: config.stripPx,
+                                slotScheme: config.slotScheme.flatMap { ["identity", "flip-rows"].contains($0) ? $0 : nil },
+                                modeByte: config.int("modeByte").flatMap { (0...255).contains($0) ? $0 : nil })
         var settings: [String: SettingValue] = [:]
         for spec in SettingSpec.all {
             guard let v = config.raw[spec.configKey] else { continue }
@@ -313,8 +324,11 @@ public struct DeckDocument: Equatable {
             case .choice: if let s = v as? String { settings[spec.configKey] = .text(s) }
             case .number: if let n = v as? NSNumber, CFGetTypeID(n) != CFBooleanGetTypeID() { settings[spec.configKey] = .number(n.doubleValue) }
             }
+            if let v = settings[spec.configKey], spec.problem(with: v) != nil { settings[spec.configKey] = nil }
         }
-        let shortcuts = (config.raw["shortcuts"] as? [String: String] ?? [:]).filter { shortcutNames.contains($0.key) }
+        let shortcuts = (config.raw["shortcuts"] as? [String: String] ?? [:]).filter {
+            shortcutNames.contains($0.key) && !$0.value.isEmpty && (try? SendKeys.parse($0.value)) != nil
+        }
         return DeckDocument(devices: [device], profiles: [profile], settings: settings, shortcuts: shortcuts)
     }
 

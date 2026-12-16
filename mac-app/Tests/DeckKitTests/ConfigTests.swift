@@ -176,6 +176,37 @@ final class ConfigTests: XCTestCase {
         XCTAssertEqual(changes, 2)
     }
 
+    func testReopeningStartsWithNoUndoAndNeverReadsTheOldFilesAgain() throws {
+        let s = store()
+        try s.updateDevice { $0.brightness = 20 }
+        let again = store()
+        XCTAssertFalse(again.canUndo)
+        XCTAssertEqual(again.device.brightness, 20)
+    }
+
+    func testABrokenFileAtLaunchIsKeptBeforeTheNextSave() throws {
+        let s = store()
+        try Data("{ broken".utf8).write(to: s.url)
+        let again = store()
+        XCTAssertNotNil(again.problem)
+        XCTAssertEqual(again.device.orientation, .knobRight) // runs from the v0.1 files meanwhile
+        try again.updateDevice { $0.brightness = 30 }
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent("deck.broken.json")), "{ broken")
+        XCTAssertNil(again.problem)
+    }
+
+    func testImportLeavesOutWhatV01AcceptedButCannotWork() {
+        let s = store(layout: ##"{"orientation":"knob-top","grid":[["slot",{"action":"page","keys":"#a"},"slot"],["slot","slot","slot"],["model","compact","page"],["archive","next","project"],["new","approve","reject"]],"round":["voice","model"],"strip":["page"]}"##,
+                      config: ##"{"windowHours":0,"brightness":300,"shortcuts":{"stop":"{NOPE}","approve":"#{ENTER}"}}"##)
+        XCTAssertNil(s.problem)
+        XCTAssertNil(s.page.keys[1].keys)
+        XCTAssertEqual(s.page.round, [.voice, .blank])
+        XCTAssertEqual(s.page.strip, [.blank, .blank, .blank])
+        XCTAssertNil(s.document.settings["windowHours"])
+        XCTAssertEqual(s.device.brightness, 100)
+        XCTAssertEqual(s.document.shortcuts, ["approve": "#{ENTER}"])
+    }
+
     func testRefusedChangeSavesNothingAndUndoWalksBack() throws {
         let s = store()
         let before = try Data(contentsOf: s.url)

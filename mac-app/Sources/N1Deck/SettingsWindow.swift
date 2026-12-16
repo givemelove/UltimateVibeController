@@ -25,6 +25,7 @@ final class SettingsModel: ObservableObject {
     /// Set by the app: change the pad's brightness without saving (while a slider drags).
     var previewBrightness: (Int) -> Void = { _ in }
     var toggleLogin: () -> Void = {}
+    var readFirmware: () -> Void = {}
     private var shown: [Control: String] = [:]
 
     init(configs: ConfigStore, deck: DeckController, send: @escaping ([PadProtocol.Event]) -> Void) {
@@ -145,6 +146,14 @@ struct SettingsView: View {
                 case .health: HealthPane(model: model)
                 }
             }
+            .toolbar {
+                ToolbarItemGroup {
+                    Button { model.edit { model.configs.undo() } } label: { Image(systemName: "arrow.uturn.backward") }
+                        .keyboardShortcut("z").disabled(!model.configs.canUndo).help("Undo")
+                    Button { model.edit { model.configs.redo() } } label: { Image(systemName: "arrow.uturn.forward") }
+                        .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.configs.canRedo).help("Redo")
+                }
+            }
         }
     }
 }
@@ -169,10 +178,6 @@ struct PadPane: View {
                          : "Click to press, hold to hold. Scroll over the knob to turn it.")
                         .font(.callout).foregroundStyle(.secondary)
                     Spacer()
-                    Button { model.edit { model.configs.undo() } } label: { Image(systemName: "arrow.uturn.backward") }
-                        .keyboardShortcut("z").disabled(!model.configs.canUndo).help("Undo")
-                    Button { model.edit { model.configs.redo() } } label: { Image(systemName: "arrow.uturn.forward") }
-                        .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(!model.configs.canRedo).help("Redo")
                 }
                 PadCanvas(model: model)
             }
@@ -350,7 +355,7 @@ struct Inspector: View {
                 .labelsHidden()
                 Text(spec.action.summary(on: c.kind)).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                if let name = spec.action.shortcutName {
+                if let name = spec.action.shortcutName, c.kind == .key || c.kind == .round {
                     Divider()
                     Text("Shortcut").font(.headline)
                     shortcutRow(c, spec, name)

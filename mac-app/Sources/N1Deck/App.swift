@@ -132,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             model.toggleLogin = { [weak self] in self?.toggleLogin() }
             model.padStatus = statusLine.title
             model.firmware = firmware
+            model.readFirmware = { [weak self] in self?.readFirmware() }
             settings = SettingsWindowController(model: model)
         }
         settings?.show()
@@ -156,6 +157,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
     @objc private func openLog() { NSWorkspace.shared.open(DeckPaths.logFile) }
+
+    /// The firmware version, read once per connection when the health pane asks for it.
+    private func readFirmware() {
+        guard firmware.isEmpty, let pad, pad.connection != nil else { return }
+        pad.readFirmware { [weak self] text in
+            guard let self else { return }
+            firmware = text.isEmpty ? "no version text" : text
+            settings?.model.firmware = firmware
+            log("firmware: \(firmware)")
+        }
+    }
 
     /// The config changed (an edit, an undo or a hand edit): apply it everywhere and redraw.
     private func configChanged() {
@@ -247,19 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func ready(_ conn: PadConnection) {
         let config = configs.config
         deck.apply(config: config)
-        // Read the firmware once the init steps are sent, so the read never lands among them.
-        conn.open(config: config) {
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    self.pad?.readFirmware { [weak self] text in
-                        guard let self else { return }
-                        firmware = text
-                        settings?.model.firmware = text
-                        log("firmware \(text.isEmpty ? "(no version text)" : text)")
-                    }
-                }
-            }
-        }
+        conn.open(config: config)
         painter.reset()
         paint()
         log("deck ready: \(conn.profile.keyCount) keys at \(conn.profile.keyPx)px, \(configs.device.orientation.rawValue)")

@@ -229,6 +229,7 @@ struct HealthPane: View {
                     Toggle("", isOn: Binding(get: { login }, set: { _ in model.toggleLogin(); model.objectWillChange.send() }))
                         .toggleStyle(.switch).labelsHidden()
                 }
+                .onAppear { model.readFirmware() }
                 HStack {
                     Button("Open Config File") { NSWorkspace.shared.open(model.configs.url) }
                     Button("Open Log") { NSWorkspace.shared.open(DeckPaths.logFile) }

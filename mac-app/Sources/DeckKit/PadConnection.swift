@@ -38,6 +38,9 @@ public final class PadConnection {
         }
     }
 
+    /// Run work between writes, never inside a sequence (for a read such as the firmware version).
+    public func between(_ work: @escaping () -> Void) { queue.async(execute: work) }
+
     /// Block until everything queued so far has been written.
     public func flush() { queue.sync {} }
 

@@ -27,17 +27,26 @@ public final class ConfigStore {
         self.url = url
         self.base = base
         self.log = log
-        let config = DeckConfig.load(from: configURL)
-        let layout = (try? Data(contentsOf: layoutURL)).flatMap { try? Layout.parse($0) }
-        let imported = DeckDocument.imported(layout: layout, config: config, base: base)
-        document = imported
-        if FileManager.default.fileExists(atPath: url.path) {
-            reload()
-        } else {
-            log("deck.json not found; imported it from \(layout == nil ? "the v0.1 default layout" : "layout.json") and config.json")
-            do { try imported.validate(base: base) } catch { problem = "deck.json: \(error)" }
-            save()
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        // The v0.1 files are read only to build the first deck.json, or to run while deck.json is broken.
+        func fromV01() -> DeckDocument {
+            let config = DeckConfig.load(from: configURL)
+            let layout = (try? Data(contentsOf: layoutURL)).flatMap { try? Layout.parse($0) }
+            if !exists { log("deck.json not found; imported it from \(layout == nil ? "the v0.1 default layout" : "layout.json") and config.json") }
+            return DeckDocument.imported(layout: layout, config: config, base: base)
         }
+        if exists, let data = try? Data(contentsOf: url), let doc = try? DeckDocument.parse(data), (try? doc.validate(base: base)) != nil {
+            document = doc
+            lastWritten = data
+            lastModified = Self.modified(url)
+        } else {
+            document = fromV01()
+            if exists { reload() } else { save() }
+        }
+    }
+
+    static func modified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
     // MARK: what the deck runs from
@@ -109,7 +118,7 @@ public final class ConfigStore {
     /// would stop after the first save.
     @discardableResult
     public func checkForEdits() -> Bool {
-        let modified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+        let modified = Self.modified(url)
         guard modified != lastModified else { return false }
         lastModified = modified
         guard let data = try? Data(contentsOf: url), data != lastWritten else { return false }
@@ -127,27 +136,39 @@ public final class ConfigStore {
         do {
             guard let data = data ?? (try? Data(contentsOf: url)) else { throw DeckDocument.Problem("deck.json cannot be read") }
             lastWritten = data
-            lastModified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            lastModified = Self.modified(url)
             let doc = try DeckDocument.parse(data)
             try doc.validate(base: base)
             if doc != document { undoStack.append(document); redoStack.removeAll() }
             document = doc
             problem = nil
+            brokenOnDisk = false
             return true
         } catch {
             problem = "deck.json: \(error)"
+            brokenOnDisk = true
             log(problem!)
             return false
         }
     }
 
+    /// The file on disk did not load: keep a copy before the next save replaces it.
+    private var brokenOnDisk = false
+
     func save() {
         let data = document.json(base: base)
         do {
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if brokenOnDisk {
+                let backup = url.deletingLastPathComponent().appendingPathComponent("deck.broken.json")
+                try? FileManager.default.removeItem(at: backup)
+                try? FileManager.default.copyItem(at: url, to: backup)
+                log("kept the broken deck.json as deck.broken.json")
+                brokenOnDisk = false
+            }
             try data.write(to: url, options: .atomic)
             lastWritten = data
-            lastModified = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+            lastModified = Self.modified(url)
         } catch {
             log("could not save deck.json: \(error.localizedDescription)")
         }
