@@ -35,6 +35,9 @@ final class SettingsModel: ObservableObject {
     var readFirmware: () -> Void = {}
     /// Set by the app: the recent projects, as folder name (the colour's key) and shown name.
     var projects: () -> [(name: String, title: String)] = { [] }
+    /// Set by the app: rebuild the project list now, and when it was last rebuilt.
+    var refreshProjects: () -> Void = {}
+    var projectsRefreshedAt: () -> Date? = { nil }
     private var shown: [Control: String] = [:]
 
     init(configs: ConfigStore, deck: DeckController, send: @escaping ([PadProtocol.Event]) -> Void) {

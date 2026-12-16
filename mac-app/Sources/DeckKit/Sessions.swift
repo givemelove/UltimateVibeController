@@ -59,8 +59,10 @@ public struct Snapshot {
     public var hooks: [HookState]
     /// The Claude app's saved places (named folders), which name projects as the app does.
     public var places: [Place] = []
-    public init(now: Millis, records: [SessionRecord], hooks: [HookState], places: [Place] = []) {
-        self.now = now; self.records = records; self.hooks = hooks; self.places = places
+    /// When the saved places file last changed.
+    public var placesStamp: Millis = 0
+    public init(now: Millis, records: [SessionRecord], hooks: [HookState], places: [Place] = [], placesStamp: Millis = 0) {
+        self.now = now; self.records = records; self.hooks = hooks; self.places = places; self.placesStamp = placesStamp
     }
 }
 
@@ -284,7 +286,8 @@ public final class SessionSource {
             r.tm = transcriptMtime(cwd: r.cwd, cliSessionId: r.cliSessionId)
             return r
         }
-        return Snapshot(now: now, records: recs, hooks: hooks(), places: places())
+        let presets = home.appendingPathComponent("Library/Application Support/Claude/ccd-session-presets.json").path
+        return Snapshot(now: now, records: recs, hooks: hooks(), places: places(), placesStamp: Self.mtime(presets) ?? 0)
     }
 }
 
@@ -358,6 +361,9 @@ public final class SessionStore {
         var byCli: [String: SessionRecord] = [:]
         for r in recs { byCli[r.cliSessionId] = r }
 
+        // The project list changes rarely: rebuild it when the Claude app's saved places or the
+        // set of sessions change, every five minutes, or when asked (the Node deck rebuilt it each time).
+        if projectsDue(snap) {
         // Projects for the Project key: most recently active first.
         var proj: [String: Project] = [:]
         var projOrder: [String] = []
@@ -395,6 +401,7 @@ public final class SessionStore {
         projects = Array(projOrder.map { proj[$0]! }.filter { !cfg.desktopProjects || $0.lastActivity >= recent }.enumerated()
             .sorted { $0.element.lastActivity != $1.element.lastActivity ? $0.element.lastActivity > $1.element.lastActivity : $0.offset < $1.offset }
             .map(\.element).prefix(cfg.projectCount))
+        }
 
         var all: [String: Session] = [:]
         var allOrder: [String] = []
@@ -504,6 +511,26 @@ public final class SessionStore {
             out[next] = k
         }
         return out
+    }
+
+    private var projectsSignature = ""
+    private var projectsAt: Millis = 0
+    /// When the project list was last rebuilt.
+    public private(set) var projectsRefreshedAt: Millis = 0
+
+    /// Rebuild the project list on the next refresh.
+    public func refreshProjects() { projectsSignature = "" }
+
+    func projectsDue(_ snap: Snapshot) -> Bool {
+        guard cfg.desktopProjects else { return true }
+        let ids = snap.records.map { "\($0.id)\($0.archived ? "a" : "")\($0.root)" }.sorted().joined(separator: ",")
+        let hookIds = snap.hooks.filter { $0.state != "ended" }.map(\.key).sorted().joined(separator: ",")
+        let sig = "\(snap.placesStamp)|\(cfg.projectCount)|\(cfg.projectDays)|\(ids)|\(hookIds)"
+        guard sig != projectsSignature || snap.now - projectsAt > 5 * 60_000 else { return false }
+        projectsSignature = sig
+        projectsAt = snap.now
+        projectsRefreshedAt = snap.now
+        return true
     }
 
     /// Pin a session to the slot it is in now, or unpin it.

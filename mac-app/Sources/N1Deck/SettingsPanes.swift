@@ -314,7 +314,19 @@ struct ProjectColors: View {
         // when its project drops off the list, and comes back with it.
         let names = Array(Set(live.map(\.name) + doc.projectColors.keys)).sorted { (titles[$0] ?? $0).lowercased() < (titles[$1] ?? $1).lowercased() }
         VStack(alignment: .leading, spacing: 8) {
-            Text("Project colours").font(.headline)
+            HStack {
+                Text("Projects").font(.headline)
+                Spacer()
+                if let at = model.projectsRefreshedAt() {
+                    Text("Updated \(at.formatted(.relative(presentation: .named)))").font(.caption).foregroundStyle(.secondary)
+                }
+                Button("Refresh Now") {
+                    model.refreshProjects()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { model.objectWillChange.send() }
+                }
+            }
+            Text("The list follows the Claude app: it updates when the app's saved folders or your sessions change, and every five minutes. Colours you choose are kept.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if names.isEmpty { Text("Projects appear here once they have sessions.").font(.caption).foregroundStyle(.secondary) }
             ForEach(names, id: \.self) { name in
                 HStack {

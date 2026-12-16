@@ -207,6 +207,29 @@ final class DesktopProjectTests: XCTestCase {
         XCTAssertNil(store.slots.first { $0 == "local_1" } ?? nil)
     }
 
+    func testTheListIsRebuiltOnlyWhenSomethingChanged() {
+        var cfg = SessionConfig()
+        cfg.desktopProjects = true
+        let store = SessionStore(cfg: cfg, file: nil)
+        let now = Date().millis
+        let a = record("local_1", "/w/a", archived: false, at: now - 1000)
+        let b = record("local_2", "/w/b", archived: false, at: now - 2000)
+        store.apply(Snapshot(now: now, records: [a, b], hooks: [], placesStamp: 1))
+        XCTAssertEqual(store.projects.map(\.name), ["a", "b"])
+        // Only activity changed: the list stays as it is.
+        var b2 = b; b2.lastActivityAt = now
+        store.apply(Snapshot(now: now + 1000, records: [a, b2], hooks: [], placesStamp: 1))
+        XCTAssertEqual(store.projects.map(\.name), ["a", "b"])
+        // The app's saved places changed: rebuilt.
+        store.apply(Snapshot(now: now + 2000, records: [a, b2], hooks: [], placesStamp: 2))
+        XCTAssertEqual(store.projects.map(\.name), ["b", "a"])
+        // Asked for, or five minutes on: rebuilt.
+        var a2 = a; a2.lastActivityAt = now + 3000
+        store.refreshProjects()
+        store.apply(Snapshot(now: now + 3000, records: [a2, b2], hooks: [], placesStamp: 2))
+        XCTAssertEqual(store.projects.map(\.name), ["a", "b"])
+    }
+
     func testChosenColoursAreNeverTouchedByARefresh() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("colours-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
