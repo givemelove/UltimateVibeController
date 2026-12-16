@@ -66,7 +66,7 @@ struct GeneralPane: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 160)
             }
-            Row(title: "Pad brightness", detail: "Changes the pad as you drag.") {
+            Row(title: "Pad brightness", detail: "Changes the pad as you drag. With night dimming on, this is the daytime level.") {
                 HStack {
                     Slider(value: Binding(get: { brightness ?? Double(model.configs.device.brightness) },
                                           set: { v in brightness = v; model.previewBrightness(Int(v.rounded())) }),
@@ -78,6 +78,11 @@ struct GeneralPane: View {
                     .frame(width: 200)
                     Text("\(Int((brightness ?? Double(model.configs.device.brightness)).rounded())) %")
                         .monospacedDigit().frame(width: 44, alignment: .trailing)
+                }
+            }
+            ForEach(SettingSpec.all.filter { $0.group == "display" }, id: \.configKey) { spec in
+                if spec.configKey == "dimAtNight" || model.configs.document.value(SettingSpec.named("dimAtNight")!) == .bool(true) {
+                    SettingRow(model: model, spec: spec)
                 }
             }
             Row(title: "Pad colour", detail: "So the drawn pad looks like yours.") {
@@ -113,6 +118,9 @@ struct SettingsPane: View {
         PaneScroll(title: title, model: model) {
             ForEach(SettingSpec.all.filter { groups.contains($0.group) }, id: \.configKey) { spec in
                 SettingRow(model: model, spec: spec)
+            }
+            if groups == ["sessions"], model.configs.document.value(SettingSpec.named("projectColors")!) == .bool(true) {
+                ProjectColors(model: model)
             }
         }
     }
@@ -288,6 +296,33 @@ struct HealthPane: View {
                 more
                 Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .foregroundStyle(ok ? .green : .orange)
+            }
+        }
+    }
+}
+
+/// Each recent project's colour band: picked from its name, or one you choose.
+struct ProjectColors: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        let doc = model.configs.document
+        let names = Array(Set(model.projects() + doc.projectColors.keys)).sorted { $0.lowercased() < $1.lowercased() }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Project colours").font(.headline)
+            if names.isEmpty { Text("Projects appear here once they have sessions.").font(.caption).foregroundStyle(.secondary) }
+            ForEach(names, id: \.self) { name in
+                HStack {
+                    RoundedRectangle(cornerRadius: 3).fill(Color(nsColor: FaceArtColor.ns(doc.projectColor(name)))).frame(width: 28, height: 8)
+                    Text(name)
+                    Spacer()
+                    ColorPicker("", selection: Binding(get: { Color(nsColor: FaceArtColor.ns(doc.projectColor(name))) }, set: { c in
+                        model.edit { try model.configs.update { $0.projectColors[name] = FaceArtColor.hex(NSColor(c)) } }
+                    }), supportsOpacity: false).labelsHidden()
+                    Button { model.edit { try model.configs.update { $0.projectColors[name] = nil } } } label: { Image(systemName: "arrow.counterclockwise") }
+                        .buttonStyle(.borderless).help("Back to the colour picked from the name")
+                        .opacity(doc.projectColors[name] == nil ? 0 : 1)
+                }
             }
         }
     }

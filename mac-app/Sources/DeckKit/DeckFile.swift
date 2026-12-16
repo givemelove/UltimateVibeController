@@ -40,9 +40,9 @@ public extension Action {
     /// The actions the deck controller does something with on each kind of control.
     static func allowed(on kind: Control.Kind) -> [Action] {
         switch kind {
-        case .key: return Action.allCases.filter { ![.volume, .brightness, .knob].contains($0) }
+        case .key: return Action.allCases.filter { ![.volume, .brightness, .knob, .board].contains($0) }
         case .round: return [.voice, .stop, .reject, .effort, .custom, .blank]
-        case .strip: return [.voice, .stop, .effort, .knob, .blank]
+        case .strip: return [.voice, .stop, .effort, .knob, .board, .blank]
         case .knob: return [.effort, .volume, .brightness, .nextPage, .profile]
         }
     }
@@ -172,6 +172,16 @@ public struct SettingSpec {
               kind: .choice(["input", "error"])),
         .init(group: "sessions", key: "workingFallbackSec", configKey: "workingFallbackSec", title: "Count as working after a transcript write for",
               kind: .number(0...600, unit: "seconds", whole: false)),
+        .init(group: "sessions", key: "projectColors", configKey: "projectColors", title: "Colour each project's slots", kind: .bool),
+        .init(group: "sessions", key: "notify", configKey: "notify", title: "Notify me when a session needs me", kind: .bool),
+        .init(group: "sessions", key: "jumpToClaude", configKey: "jumpToClaude", title: "Switch the pad to Claude Code when a session needs me", kind: .bool),
+        .init(group: "display", key: "dimAtNight", configKey: "dimAtNight", title: "Dim the pad at night", kind: .bool),
+        .init(group: "display", key: "nightBrightness", configKey: "nightBrightness", title: "Night brightness",
+              kind: .number(0...100, unit: "%", whole: true)),
+        .init(group: "display", key: "nightStart", configKey: "nightStart", title: "Start dimming at",
+              kind: .number(0...23, unit: "o'clock", whole: true)),
+        .init(group: "display", key: "nightEnd", configKey: "nightEnd", title: "Brighten again at",
+              kind: .number(0...23, unit: "o'clock", whole: true)),
         .init(group: "voice", key: "tapSends", configKey: "voiceTapSends", title: "A second tap sends the prompt", kind: .bool),
         .init(group: "voice", key: "sendMs", configKey: "voiceSendMs", title: "Wait before sending after a tap",
               kind: .number(0...10_000, unit: "ms", whole: true)),
@@ -181,7 +191,7 @@ public struct SettingSpec {
               kind: .number(0...10_000, unit: "ms", whole: true)),
     ]
 
-    public static let groups = ["sessions", "voice", "effort"]
+    public static let groups = ["sessions", "voice", "effort", "display"]
 
     public static func named(_ configKey: String) -> SettingSpec? { all.first { $0.configKey == configKey } }
 
@@ -194,6 +204,13 @@ public struct SettingSpec {
         case "slotCount": return .number(48)
         case "blockedState": return .text("input")
         case "workingFallbackSec": return .number(20)
+        case "projectColors": return .bool(true)
+        case "notify": return .bool(false)
+        case "jumpToClaude": return .bool(true)
+        case "dimAtNight": return .bool(false)
+        case "nightBrightness": return .number(15)
+        case "nightStart": return .number(21)
+        case "nightEnd": return .number(7)
         case "voiceTapSends": return .bool(true)
         case "voiceSendMs": return .number(1000)
         case "voiceHoldSendMs":
@@ -240,9 +257,23 @@ public struct DeckDocument: Equatable {
     public var settings: [String: SettingValue]
     /// Shortcut overrides by name; the rest are Claude's Mac shortcuts.
     public var shortcuts: [String: String]
+    /// Project colours you chose, by project name ("#rrggbb"); the rest are picked from the name.
+    public var projectColors: [String: String] = [:]
 
     public init(devices: [DeckDevice], profiles: [DeckProfile], settings: [String: SettingValue] = [:], shortcuts: [String: String] = [:]) {
         self.devices = devices; self.profiles = profiles; self.settings = settings; self.shortcuts = shortcuts
+    }
+
+    /// Colours a project gets from its name when you have not chosen one.
+    public static let bandColors = ["#38bdf8", "#a78bfa", "#f472b6", "#fb923c", "#facc15", "#4ade80", "#2dd4bf", "#f87171", "#818cf8", "#e879f9"]
+
+    /// A project's band colour: the one you chose, else one picked from its name.
+    public func projectColor(_ project: String) -> String {
+        if let c = projectColors[project] { return c }
+        // FNV-1a over the lowercased name, so a project keeps its colour across runs.
+        var h: UInt32 = 2_166_136_261
+        for b in project.lowercased().utf8 { h = (h ^ UInt32(b)) &* 16_777_619 }
+        return Self.bandColors[Int(h % UInt32(Self.bandColors.count))]
     }
 
     public struct Problem: Error, CustomStringConvertible, Equatable {
@@ -372,6 +403,9 @@ public struct DeckDocument: Equatable {
             guard let spec = SettingSpec.named(key) else { throw Problem("settings: unknown setting \(key)") }
             if let why = spec.problem(with: v) { throw Problem("settings.\(spec.group): \(why)") }
         }
+        for (name, color) in projectColors where color.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) == nil {
+            throw Problem("settings.projects.\(name): the colour must be #rrggbb")
+        }
         for (name, keys) in shortcuts {
             guard shortcutNames.contains(name) else { throw Problem("settings.shortcuts: unknown shortcut \(name); use one of \(shortcutNames.joined(separator: ", "))") }
             try Self.checkKeys(keys, at: "settings.shortcuts.\(name)")
@@ -485,6 +519,9 @@ extension DeckDocument {
         }
         let shortcutPairs = shortcutNames.compactMap { n in shortcuts[n].map { (n, str($0)) } }
         groups.append(("shortcuts", object(shortcutPairs, indent: "    ")))
+        if !projectColors.isEmpty {
+            groups.append(("projects", object(projectColors.keys.sorted().map { ($0, str(projectColors[$0]!)) }, indent: "    ")))
+        }
 
         let text = object([
             ("version", String(version)),
@@ -538,8 +575,9 @@ extension DeckDocument {
 
         var settings: [String: SettingValue] = [:]
         var shortcuts: [String: String] = [:]
+        var colors: [String: String] = [:]
         if let s = try r.object("settings") {
-            try s.only(SettingSpec.groups + ["shortcuts"])
+            try s.only(SettingSpec.groups + ["shortcuts", "projects"])
             for g in SettingSpec.groups {
                 guard let group = try s.object(g) else { continue }
                 let specs = SettingSpec.all.filter { $0.group == g }
@@ -566,9 +604,17 @@ extension DeckDocument {
                     shortcuts[name] = t
                 }
             }
+            if let pc = try s.object("projects") {
+                for (name, v) in pc.dict {
+                    guard let t = v as? String else { throw Problem("\(pc.at).\(name) must be a colour such as #38bdf8") }
+                    colors[name] = t
+                }
+            }
         }
         // An older file is read as it is and saved as the current version.
-        return DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
+        var doc = DeckDocument(devices: devices, profiles: profiles, settings: settings, shortcuts: shortcuts)
+        doc.projectColors = colors
+        return doc
     }
 
     static func isBool(_ v: Any) -> Bool {

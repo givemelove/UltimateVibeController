@@ -261,6 +261,8 @@ public final class SessionStore {
 
     public private(set) var slots: [String?]
     public private(set) var hidden: [String: Millis] = [:]
+    /// Sessions pinned to a slot, by slot index. They keep that slot while others come and go.
+    public private(set) var pinned: [String: Int] = [:]
     public private(set) var project: String?
 
     public private(set) var all: [String: Session] = [:]
@@ -286,6 +288,7 @@ public final class SessionStore {
             for (i, k) in s.prefix(cfg.slotCount).enumerated() { slots[i] = (k as? String).flatMap { $0.isEmpty ? nil : $0 } }
             for (k, v) in saved["hidden"] as? [String: Any] ?? [:] { if let n = v as? NSNumber { hidden[k] = n.doubleValue } }
             project = (saved["project"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            for (k, v) in saved["pinned"] as? [String: Any] ?? [:] { if let n = v as? NSNumber { pinned[k] = n.intValue } }
         }
     }
 
@@ -298,7 +301,8 @@ public final class SessionStore {
 
     func save() {
         guard persist, let file else { return }
-        let obj: [String: Any] = ["slots": slots.map { $0 as Any? ?? NSNull() }, "hidden": hidden, "project": project as Any? ?? NSNull()]
+        let obj: [String: Any] = ["slots": slots.map { $0 as Any? ?? NSNull() }, "hidden": hidden, "project": project as Any? ?? NSNull(),
+                                  "pinned": pinned]
         do {
             try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
             try JSONSerialization.data(withJSONObject: obj).write(to: file, options: .atomic)
@@ -378,8 +382,9 @@ public final class SessionStore {
         sessionKeys = visible
 
         // Sticky slots: a session keeps its place until it leaves, then later ones shift up.
+        // Pinned sessions stay in their own slot.
         let kept = slots.compactMap { $0 }.filter { sessions[$0] != nil }
-        let packed: [String?] = kept + Array(repeating: nil, count: slots.count - kept.count)
+        let packed = pack(kept)
         var changed = packed != slots
         slots = packed
         var placed = Set(slots.compactMap { $0 })
@@ -399,7 +404,7 @@ public final class SessionStore {
             var victim = -1
             var oldest = Double.infinity
             for (i, sk) in slots.enumerated() {
-                if let sk, let o = sessions[sk], [.seen, .idle, .done].contains(o.state), o.lastActivity < oldest {
+                if let sk, pinned[sk] == nil, let o = sessions[sk], [.seen, .idle, .done].contains(o.state), o.lastActivity < oldest {
                     oldest = o.lastActivity; victim = i
                 }
             }
@@ -424,10 +429,54 @@ public final class SessionStore {
     public func hide(_ key: String) {
         guard let s = all[key] else { return }
         hidden[key] = s.lastActivity
-        // Close the gap: later sessions shift up one slot.
-        if let i = slots.firstIndex(of: key) { slots.remove(at: i); slots.append(nil) }
+        // Close the gap: later sessions shift up one slot. Hiding a pinned session unpins it.
+        pinned[key] = nil
+        slots = pack(slots.compactMap { $0 }.filter { $0 != key })
         save()
     }
+
+    /// Lay keys out in order, with pinned ones (that are on the board) in their own slot.
+    func pack(_ keys: [String]) -> [String?] {
+        var out = [String?](repeating: nil, count: slots.count)
+        var free = keys
+        for k in keys {
+            guard let i = pinned[k], i >= 0, i < out.count, out[i] == nil, sessions[k] != nil else { continue }
+            out[i] = k
+            free.removeAll { $0 == k }
+        }
+        var next = 0
+        for k in free {
+            while next < out.count, out[next] != nil { next += 1 }
+            guard next < out.count else { break }
+            out[next] = k
+        }
+        return out
+    }
+
+    /// Pin a session to the slot it is in now, or unpin it.
+    public func setPinned(_ key: String, _ on: Bool) {
+        if on {
+            guard let i = slots.firstIndex(of: key) else { return }
+            pinned[key] = i
+        } else {
+            pinned[key] = nil
+        }
+        save()
+    }
+
+    /// The most recent sessions on the board or not, those that need you first.
+    public func recent(limit: Int = 10) -> [Session] {
+        let list = allKeys.compactMap { all[$0] }
+        let needs = Set(needsMe(inProject: true).map(\.key) + needsMe(inProject: false).map(\.key))
+        return Array(list.enumerated().sorted { a, b in
+            let na = needs.contains(a.element.key), nb = needs.contains(b.element.key)
+            if na != nb { return na }
+            return a.element.lastActivity != b.element.lastActivity ? a.element.lastActivity > b.element.lastActivity : a.offset < b.offset
+        }.map(\.element).prefix(limit))
+    }
+
+    /// How many sessions need you, in every project.
+    public var needsYouCount: Int { needsMe(inProject: true).count + needsMe(inProject: false).count }
 
     /// Project key: all -> most recent project -> ... -> all.
     public func cycleProject() {

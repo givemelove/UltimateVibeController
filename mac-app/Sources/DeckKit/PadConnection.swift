@@ -78,6 +78,8 @@ public final class PadConnection {
     }
 
     public func setBrightness(_ percent: Int) { play([.send(PadProtocol.brightness(percent))]) }
+    public func sleepPanel() { play(PadProtocol.sleepSteps()) }
+    public func wakePanel(brightness percent: Int) { play(PadProtocol.wakeSteps(brightness: percent)) }
 
     /// Back to the idle logo and sleep the panel, then stop writing. Waits until it is sent.
     public func shutdown() {

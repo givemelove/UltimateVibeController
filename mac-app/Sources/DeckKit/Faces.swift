@@ -15,8 +15,13 @@ public struct SlotInfo: Equatable {
     public var since: Date
     /// The slot's number on the board (0-based), shown in the corner.
     public var index: Int?
-    public init(state: SessionState, title: String, project: String, since: Date, index: Int? = nil) {
+    /// The session is pinned to this slot.
+    public var pinned = false
+    /// The project's colour, drawn as a band along the bottom edge.
+    public var band: String?
+    public init(state: SessionState, title: String, project: String, since: Date, index: Int? = nil, pinned: Bool = false, band: String? = nil) {
         self.state = state; self.title = title; self.project = project; self.since = since; self.index = index
+        self.pinned = pinned; self.band = band
     }
 }
 
@@ -32,7 +37,7 @@ public struct Faces {
         "idle": "#c7c9d1", "working": "#3b82f6", "done": "#22c55e", "input": "#f5b014",
         "error": "#ef4444", "seen": "#8b8f99", "empty": "#2a2c31",
     ]
-    static func color(_ s: SessionState) -> String { colors[s.rawValue]! }
+    public static func color(_ s: SessionState) -> String { colors[s.rawValue]! }
     static let labels: [SessionState: String] = [
         .idle: "idle", .working: "working", .done: "done", .input: "needs you", .error: "error", .seen: "seen",
     ]
@@ -241,6 +246,13 @@ public struct Faces {
         if let index = slot.index {
             inner += "<text x=\"\(U - 14)\" y=\"\(U - 12)\" text-anchor=\"end\" font-size=\"15\" font-weight=\"600\" fill=\"#4b4f59\">\(index + 1)</text>"
         }
+        if let band = slot.band {
+            inner += "<rect x=\"18\" y=\"\(U - 9)\" width=\"\(U - 36)\" height=\"6\" rx=\"3\" fill=\"\(Self.esc(band))\"/>"
+        }
+        if slot.pinned {
+            // A pin head and needle, left of the slot number.
+            inner += "<g transform=\"translate(\(U - 44) \(U - 28)) rotate(35)\" fill=\"#c7c9d1\"><circle cx=\"0\" cy=\"0\" r=\"5\"/><rect x=\"-1\" y=\"4\" width=\"2\" height=\"9\"/></g>"
+        }
         return Self.frame(inner, size: size)
     }
 
@@ -344,6 +356,17 @@ public struct Faces {
     public func knob(_ title: String, _ value: String, size: Int) -> String {
         var inner = "<text x=\"72\" y=\"36\" text-anchor=\"middle\" font-size=\"19\" font-weight=\"600\" fill=\"#8a8e99\" letter-spacing=\"1\">\(Self.esc(title))</text>"
         inner += "<text x=\"72\" y=\"94\" text-anchor=\"middle\" font-size=\"\(value.count > 6 ? 24 : 36)\" font-weight=\"700\" fill=\"#fff\">\(Self.esc(String(value.prefix(12))))</text>"
+        return Self.frame(inner, size: size)
+    }
+
+    /// A bar region counting the sessions on the board: working, waiting on you, done.
+    public func board(working: Int, waiting: Int, done: Int, size: Int) -> String {
+        var inner = "<text x=\"72\" y=\"30\" text-anchor=\"middle\" font-size=\"17\" font-weight=\"600\" fill=\"#8a8e99\" letter-spacing=\"1\">BOARD</text>"
+        for (i, (n, state)) in [(working, SessionState.working), (waiting, .input), (done, .done)].enumerated() {
+            let y = 64 + i * 30
+            inner += "<circle cx=\"38\" cy=\"\(y - 7)\" r=\"8\" fill=\"\(Self.color(state))\"/>"
+            inner += "<text x=\"104\" y=\"\(y)\" text-anchor=\"end\" font-size=\"26\" font-weight=\"700\" fill=\"#fff\">\(n)</text>"
+        }
         return Self.frame(inner, size: size)
     }
 

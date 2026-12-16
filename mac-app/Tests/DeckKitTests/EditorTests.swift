@@ -59,7 +59,7 @@ final class EditorTests: XCTestCase {
         XCTAssertEqual(editor.selection, .round(1))
         XCTAssertEqual(editor.actions(for: .round(1)), [.voice, .stop, .reject, .effort, .custom, .blank])
         XCTAssertEqual(editor.actions(for: .knob), [.effort, .volume, .brightness, .nextPage, .profile])
-        XCTAssertEqual(editor.actions(for: .key(3)), Action.allCases.filter { ![.volume, .brightness, .knob].contains($0) })
+        XCTAssertEqual(editor.actions(for: .key(3)), Action.allCases.filter { ![.volume, .brightness, .knob, .board].contains($0) })
         editor.select(at: CGPoint(x: -5, y: -5))
         XCTAssertNil(editor.selection)
     }

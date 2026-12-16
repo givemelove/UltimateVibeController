@@ -85,6 +85,10 @@ public enum PadProtocol {
     public static func clearAllSteps() -> [Step] { [.send(clear(0xff)), .send(commit())] }
     /// Back to the pad's idle logo, then sleep the panel.
     public static func shutdownSteps() -> [Step] { [.send(goodbye()), .send(sleep())] }
+    /// Screens dark while the Mac sleeps or is locked: brightness to 0, then the panel off.
+    public static func sleepSteps() -> [Step] { [.send(brightness(0)), .send(sleep())] }
+    /// Panel on and brightness back; the app redraws every face after this.
+    public static func wakeSteps(brightness percent: Int) -> [Step] { [.send(wake()), .send(brightness(percent))] }
 
     // MARK: input
 

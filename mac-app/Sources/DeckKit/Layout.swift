@@ -53,6 +53,8 @@ public enum Action: String, CaseIterable {
     case volume, brightness
     /// A bar region that shows the knob's mode and value.
     case knob
+    /// A bar region that counts sessions working, waiting on you and done.
+    case board
 }
 
 /// One key in the layout file: an action name, or an object with an action and a shortcut.

@@ -33,6 +33,8 @@ final class SettingsModel: ObservableObject {
         objectWillChange.send()
     }
     var readFirmware: () -> Void = {}
+    /// Set by the app: the recent projects' names.
+    var projects: () -> [String] = { [] }
     private var shown: [Control: String] = [:]
 
     init(configs: ConfigStore, deck: DeckController, send: @escaping ([PadProtocol.Event]) -> Void) {
@@ -552,6 +554,7 @@ extension Action {
         case .volume: return "Volume"
         case .brightness: return "Pad brightness"
         case .knob: return "Knob"
+        case .board: return "Board counts"
         }
     }
 
@@ -568,6 +571,7 @@ extension Action {
         if kind == .strip {
             switch self {
             case .knob: return "Shows what the knob does and its value."
+            case .board: return "Counts the sessions on the board that are working, waiting on you and done."
             case .voice: return "Shows whether dictation is on."
             case .stop: return "Shows the Stop button's label."
             case .effort: return "Shows the effort level and the knob's pick."
@@ -593,6 +597,7 @@ extension Action {
         case .profile: return "Switches to the next profile. Hold to go back to Claude Code."
         case .nextPage: return "Shows this profile's next page. Hold for the first page."
         case .volume, .brightness, .knob: return "Only the knob does this."
+        case .board: return "Only a bar region shows this."
         }
     }
 }

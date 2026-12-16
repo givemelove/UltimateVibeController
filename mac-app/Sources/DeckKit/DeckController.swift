@@ -83,6 +83,9 @@ public final class DeckController {
 
     public func setKeyMap(_ map: KeyMap) { keyMap = map }
 
+    /// The colour band for a project's slots, or nil when bands are off.
+    public var projectBand: (String) -> String? = { _ in nil }
+
     /// The active profile's name, shown on Profile keys.
     public var profileName = ""
     /// The profile's page on the pad and how many it has, shown on Next page keys.
@@ -145,7 +148,8 @@ public final class DeckController {
         case .slot:
             let i = k.slot.map { $0 + page * perPage }
             let info = session(onKey: k).map {
-                SlotInfo(state: $0.state, title: $0.title, project: $0.project, since: Date(millis: $0.since), index: i)
+                SlotInfo(state: $0.state, title: $0.title, project: $0.project, since: Date(millis: $0.since), index: i,
+                         pinned: store.pinned[$0.key] != nil, band: projectBand($0.project))
             }
             return faces.slot(info, tick: tick, now: now(), size: px)
         case .new: return faces.command("new", label: "New", size: px)
@@ -174,7 +178,7 @@ public final class DeckController {
         case .custom: return faces.command(k.command?.kind.rawValue ?? "", label: k.command?.label ?? "", size: px)
         case .profile: return faces.command("profile", label: profileName, size: px)
         case .nextPage: return faces.command("page", label: "Page \(profilePage.index + 1)/\(profilePage.count)", size: px)
-        case .volume, .brightness, .knob: return faces.blank(size: px)
+        case .volume, .brightness, .knob, .board: return faces.blank(size: px)
         }
     }
 
@@ -186,6 +190,11 @@ public final class DeckController {
         case .effort: return faces.strip("effort", level: effortPick ?? currentEffort, pending: effortPick != nil, size: px)
         case .voice: return faces.strip("voice", listening: listening, tick: tick, size: px)
         case .stop: return faces.strip("stop", size: px)
+        case .board:
+            let list = store.slots.compactMap { $0 }.compactMap { store.all[$0] }
+            return faces.board(working: list.filter { $0.state == .working }.count,
+                               waiting: list.filter { $0.state == .input || $0.state == .error }.count,
+                               done: list.filter { $0.state == .done }.count, size: px)
         case .knob:
             switch keyMap.knob {
             case .volume: return faces.knob("VOLUME", volumeLevel.map { "\($0)%" } ?? "–", size: px)
@@ -368,6 +377,13 @@ public final class DeckController {
         if effortApplyMs > 0 && age >= effortApplyMs { return applyEffort(nil) }
         if age > 15_000 { effortPick = nil }
         return []
+    }
+
+    /// Open a session in the Claude app, from somewhere other than a key (the menu bar).
+    public func open(_ s: Session) -> [DeckAction] {
+        if s.hostId.isEmpty, !s.cliSessionId.isEmpty { return [.open("claude://resume?session=\(Self.encode(s.cliSessionId))")] }
+        guard !s.hostId.isEmpty else { return [] }
+        return [.open("claude://code/continue?session=\(Self.encode(s.hostId))")]
     }
 
     /// Open a session in the Claude app.

@@ -2,9 +2,10 @@
 import AppKit
 @preconcurrency import DeckKit
 import ServiceManagement
+import UserNotifications
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, UNUserNotificationCenterDelegate {
     private let log = DeckLog.shared
     private var statusItem: NSStatusItem!
     private let statusLine = NSMenuItem(title: "Starting…", action: nil, keyEquivalent: "")
@@ -13,6 +14,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var accessLine: NSMenuItem = item("Allow Accessibility so keys reach Claude…", #selector(openAccessibility), "")
     private let orientationMenu = NSMenu()
     private let profileMenu = NSMenu()
+    private let pinMenu = NSMenu()
+    /// The session items at the top of the menu, rebuilt each time it opens.
+    private var sessionItems: [NSMenuItem] = []
 
     private lazy var configs = ConfigStore { [log] in log($0) }
     private lazy var profile = configs.hardware
@@ -32,6 +36,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var input = PadInput(deck: deck) { [log] in log($0) }
     private var settings: SettingsWindowController?
     private var firmware = ""
+    /// The Mac's display is asleep or the screen is locked: the pad is dark.
+    private var asleep = false
+    private var sentBrightness: Int?
+    private var dayTimer: Timer?
+    private let watcher = NeedsYouWatcher()
+    private var askedToNotify = false
 
     func applicationDidFinishLaunching(_ note: Notification) {
         log("starting, app \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev")")
@@ -40,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         show(.starting)
         configs.onChange = { [weak self] in self?.configChanged() }
         deck.imagesDir = configs.imagesURL
+        configChanged()
         runner.onFailure = { [weak self] key in self?.deck.failed(key: key); self?.paint() }
         runner.onApp = { [weak self] a in self?.appAction(a) }
         deck.profileName = configs.profile.name
@@ -47,6 +58,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.configs.checkForEdits() }
         }
+        // Brightness through the day.
+        dayTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyBrightness() }
+        }
+        // The pad goes dark with the display and when the Mac locks.
+        let ws = NSWorkspace.shared.notificationCenter
+        for (name, sleep) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
+                              (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
+            ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.setAsleep(sleep) } }
+        }
+        let dist = DistributedNotificationCenter.default()
+        for (name, sleep) in [("com.apple.screenIsLocked", true), ("com.apple.screenIsUnlocked", false)] {
+            dist.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.setAsleep(sleep) } }
+        }
+        UNUserNotificationCenter.current().delegate = self
         // A trial build in another folder (N1DECK_DIR) does not ask for Accessibility.
         let trial = ProcessInfo.processInfo.environment["N1DECK_DIR"] != nil
         if !KeySender.checkAccess(prompt: !trial) { log("Accessibility is not granted yet; the action keys cannot press keys in Claude") }
@@ -86,6 +112,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(problemLine)
         menu.addItem(accessLine)
         menu.addItem(.separator())
+        let pins = NSMenuItem(title: "Pin to Slot", action: nil, keyEquivalent: "")
+        pins.submenu = pinMenu
+        menu.addItem(pins)
+        menu.addItem(.separator())
         menu.addItem(item("Settings…", #selector(openSettings), ","))
         let orientation = NSMenuItem(title: "Orientation", action: nil, keyEquivalent: "")
         for o in Orientation.allCases {
@@ -114,6 +144,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        // Recent sessions, needs-you first; a click opens one.
+        for i in sessionItems { menu.removeItem(i) }
+        sessionItems = []
+        let recent = sessions.recent(limit: 10)
+        var at = menu.index(of: accessLine) + 1
+        if !recent.isEmpty {
+            let sep = NSMenuItem.separator()
+            menu.insertItem(sep, at: at); at += 1; sessionItems.append(sep)
+            for s in recent {
+                let item = NSMenuItem(title: String(s.title.prefix(48)), action: #selector(openSession(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = s.key
+                item.image = Self.dot(s.state)
+                item.toolTip = "\(s.project) · \(s.state.rawValue)"
+                menu.insertItem(item, at: at); at += 1
+                sessionItems.append(item)
+            }
+        }
+        // Pins: the sessions on the board, checked when pinned.
+        pinMenu.removeAllItems()
+        for (i, key) in sessions.slots.enumerated() {
+            guard let key, let s = sessions.all[key] else { continue }
+            let item = NSMenuItem(title: "\(i + 1). \(s.title.prefix(40))", action: #selector(togglePin(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = key
+            item.state = sessions.pinned[key] != nil ? .on : .off
+            pinMenu.addItem(item)
+        }
+        if pinMenu.items.isEmpty { pinMenu.addItem(NSMenuItem(title: "No sessions on the board", action: nil, keyEquivalent: "")) }
         problemLine.title = configs.problem ?? ""
         problemLine.isHidden = configs.problem == nil
         accessLine.isHidden = KeySender.checkAccess(prompt: false)
@@ -139,6 +198,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             log("orientation: \(error)")
         }
+    }
+
+    @objc private func openSession(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String, let s = sessions.all[key] else { return }
+        runner.run(deck.open(s))
+    }
+
+    @objc private func togglePin(_ sender: NSMenuItem) {
+        guard let key = sender.representedObject as? String else { return }
+        sessions.setPinned(key, sessions.pinned[key] == nil)
+        log("\(sessions.pinned[key] == nil ? "unpinned" : "pinned") \(key)")
+        paint()
+    }
+
+    /// A small dot in the session's state colour.
+    static func dot(_ state: SessionState) -> NSImage {
+        let hex = Faces.color(state)
+        let v = Int(hex.dropFirst(), radix: 16) ?? 0x888888
+        let color = NSColor(srgbRed: CGFloat(v >> 16 & 255) / 255, green: CGFloat(v >> 8 & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1)
+        return NSImage(size: NSSize(width: 10, height: 10), flipped: false) { r in
+            color.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: 1, dy: 1)).fill(); return true
+        }
+    }
+
+    /// The menu bar shows how many sessions need you.
+    private func showCount() {
+        let n = sessions.needsYouCount
+        statusItem.button?.title = n > 0 ? " \(n)" : ""
+        statusItem.button?.imagePosition = .imageLeading
+        statusItem.length = n > 0 ? NSStatusItem.variableLength : NSStatusItem.squareLength
     }
 
     @objc private func pickProfile(_ sender: NSMenuItem) {
@@ -185,6 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let model = SettingsModel(configs: configs, deck: deck) { [weak self] in self?.handle($0) }
             model.previewBrightness = { [weak self] in self?.pad?.connection?.setBrightness($0) }
             model.toggleLogin = { [weak self] in self?.toggleLogin() }
+            model.projects = { [weak self] in self?.sessions.projects.map(\.name) ?? [] }
             model.pageShown = { [weak self] n in
                 guard let self else { return }
                 configs.pageIndex = n
@@ -218,6 +308,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func openLog() { NSWorkspace.shared.open(DeckPaths.logFile) }
 
+    /// Dark while the display sleeps or the Mac is locked; everything redrawn on wake.
+    private func setAsleep(_ on: Bool) {
+        guard on != asleep else { return }
+        asleep = on
+        log(on ? "display asleep or locked: pad dark" : "display awake: pad back")
+        guard let conn = pad?.connection else { return }
+        if on {
+            conn.sleepPanel()
+        } else {
+            let b = Daylight.brightness(configs.document, device: configs.device)
+            conn.wakePanel(brightness: b)
+            sentBrightness = b
+            painter.reset()
+            paint()
+        }
+    }
+
+    /// The device's brightness, or the level for this time of day when dimming at night.
+    private func applyBrightness() {
+        let b = Daylight.brightness(configs.document, device: configs.device)
+        guard !asleep, b != sentBrightness, let conn = pad?.connection else { return }
+        conn.setBrightness(b)
+        sentBrightness = b
+    }
+
+    /// Tell the user about sessions that just started needing them, when they asked for that.
+    private func notifyWaits() {
+        let waiting = sessions.needsMe(inProject: true) + sessions.needsMe(inProject: false)
+        let fresh = watcher.newWaits(waiting)
+        // A new wait brings the pad back to the Claude Code profile, and it stays there.
+        if !fresh.isEmpty, configs.document.value(SettingSpec.named("jumpToClaude")!) == .bool(true),
+           configs.profile.name != DeckDocument.claudeProfile, configs.document.profileIndex(named: DeckDocument.claudeProfile) != nil {
+            setProfile(DeckDocument.claudeProfile)
+        }
+        guard configs.document.value(SettingSpec.named("notify")!) == .bool(true) else { return }
+        for s in fresh {
+            let content = UNMutableNotificationContent()
+            content.title = s.state == .error ? "A session hit an error" : "A session needs you"
+            content.body = s.detail.isEmpty ? s.title : "\(s.title): \(s.detail)"
+            content.subtitle = s.project
+            content.userInfo = ["key": s.key]
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "\(s.key)@\(s.since)", content: content, trigger: nil))
+        }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler done: @escaping () -> Void) {
+        let key = response.notification.request.content.userInfo["key"] as? String
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let key, let s = self.sessions.all[key] { self.runner.run(self.deck.open(s)) }
+            }
+        }
+        done()
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner, .sound])
+    }
+
     /// The firmware version, read once per connection when the health pane asks for it.
     private func readFirmware() {
         guard firmware.isEmpty, let pad, pad.connection != nil else { return }
@@ -234,11 +385,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = configs.config
         deck.apply(config: config)
         deck.profileName = configs.profile.name
+        let doc = configs.document
+        let bands = doc.value(SettingSpec.named("projectColors")!) == .bool(true)
+        deck.projectBand = { bands && !$0.isEmpty ? doc.projectColor($0) : nil }
         deck.profilePage = (configs.pageIndex, configs.profile.pages.count)
         if configs.page.knob == .volume || configs.page.strip.contains(.knob) { deck.volumeLevel = SystemVolume.level() }
         sessions.setConfig(SessionConfig(config))
         deck.setKeyMap(configs.keyMap)
-        pad?.connection?.setBrightness(config.brightness)
+        sentBrightness = nil
+        applyBrightness()
+        if configs.document.value(SettingSpec.named("notify")!) == .bool(true), !askedToNotify {
+            askedToNotify = true
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { [log] ok, _ in log("notifications \(ok ? "allowed" : "not allowed")") }
+        }
         painter.reset()
         paint()
         settings?.model.configChanged()
@@ -302,6 +461,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 MainActor.assumeIsolated {
                     self.sessions.apply(snap)
                     self.refreshing = false
+                    self.showCount()
+                    self.notifyWaits()
                     self.paint()
                 }
             }
@@ -323,6 +484,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = configs.config
         deck.apply(config: config)
         conn.open(config: config)
+        sentBrightness = config.brightness
+        applyBrightness()
+        if asleep { conn.sleepPanel() }
         painter.reset()
         paint()
         log("deck ready: \(conn.profile.keyCount) keys at \(conn.profile.keyPx)px, \(configs.device.orientation.rawValue)")
@@ -330,7 +494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func paint() {
         if settings?.window?.isVisible == true { settings?.model.refresh() }
-        guard let conn = pad?.connection else { return }
+        guard !asleep, let conn = pad?.connection else { return }
         painter.paint(deck, on: conn)
     }
 
