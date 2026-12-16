@@ -45,6 +45,8 @@ public enum Action: String, CaseIterable {
     case slot, new, approve, reject, stop, archive, compact, model, next, project, page, effort, voice, blank
     /// A general action: the binding's command says what it does.
     case custom
+    /// Switch profiles: tap for the next, hold for Claude Code.
+    case profile
 }
 
 /// One key in the layout file: an action name, or an object with an action and a shortcut.

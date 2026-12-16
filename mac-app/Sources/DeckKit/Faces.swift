@@ -45,6 +45,7 @@ public struct Faces {
         "open": ##"<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>"##,
         "shortcuts": ##"<path d="M12 3l9 4.5-9 4.5-9-4.5z"/><path d="M3 12l9 4.5 9-4.5M3 16.5 12 21l9-4.5"/>"##,
         "script": ##"<path d="M8.5 7 3.5 12l5 5M15.5 7l5 5-5 5M13.5 4.5l-3 15"/>"##,
+        "profile": ##"<rect x="3.5" y="4" width="17" height="13" rx="2"/><path d="M8 20.5h8M12 17v3.5"/><path d="M8 9h8M8 12.5h5"/>"##,
         "sequence": ##"<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3"/><circle cx="4.5" cy="12" r="1.3"/><circle cx="4.5" cy="18" r="1.3"/>"##,
         "new": ##"<path d="M13 2 4.5 13.5H11l-1 8.5 8.5-11.5H12z" stroke-linejoin="round" fill="#f5b014"/>"##,
         "approve": ##"<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.8 2.8L16.2 9.8"/>"##,

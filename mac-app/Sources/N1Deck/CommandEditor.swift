@@ -232,3 +232,54 @@ enum FaceArtColor {
         return String(format: "#%02x%02x%02x", Int(s.redComponent * 255), Int(s.greenComponent * 255), Int(s.blueComponent * 255))
     }
 }
+
+/// The profile list above the drawn pad: pick one, or make, copy, rename, reset and delete.
+struct ProfileBar: View {
+    @ObservedObject var model: SettingsModel
+    @State private var renaming = false
+    @State private var newName = ""
+
+    var configs: ConfigStore { model.configs }
+    var current: String { configs.device.profile }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Profile").foregroundStyle(.secondary)
+            Picker("", selection: Binding(get: { current }, set: { name in
+                model.edit { try configs.updateDevice { $0.profile = name } }
+            })) {
+                ForEach(configs.document.profiles, id: \.name) { Text($0.name).tag($0.name) }
+            }
+            .labelsHidden().frame(width: 180)
+            Menu {
+                Button("New Profile") { model.edit { let d = configs.deviceIndex; try configs.update { $0.newProfile(device: d, base: configs.base) } } }
+                Button("Duplicate") { model.edit { let d = configs.deviceIndex; try configs.update { $0.duplicateProfile(current, device: d) } } }
+                Button("Rename…") { newName = current; renaming = true }
+                Divider()
+                Button(current == DeckDocument.claudeProfile ? "Reset to the Claude Code Layout" : "Reset to Blank") {
+                    model.edit { let o = configs.device.orientation; try configs.update { $0.resetProfile(current, orientation: o, base: configs.base) } }
+                }
+                Button("Delete", role: .destructive) {
+                    model.edit {
+                        var doc = configs.document
+                        try doc.deleteProfile(current)
+                        try configs.update { $0 = doc }
+                    }
+                }
+                .disabled(configs.document.profiles.count < 2)
+            } label: { Image(systemName: "ellipsis.circle") }
+            .menuStyle(.borderlessButton).fixedSize()
+        }
+        .alert("Rename Profile", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Rename") {
+                model.edit {
+                    var doc = configs.document
+                    try doc.renameProfile(current, to: newName)
+                    try configs.update { $0 = doc }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+}

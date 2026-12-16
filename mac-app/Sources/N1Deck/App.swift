@@ -12,6 +12,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var loginItem: NSMenuItem = item("Start at Login", #selector(toggleLogin), "")
     private lazy var accessLine: NSMenuItem = item("Allow Accessibility so keys reach Claude…", #selector(openAccessibility), "")
     private let orientationMenu = NSMenu()
+    private let profileMenu = NSMenu()
 
     private lazy var configs = ConfigStore { [log] in log($0) }
     private lazy var profile = configs.hardware
@@ -40,6 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         configs.onChange = { [weak self] in self?.configChanged() }
         deck.imagesDir = configs.imagesURL
         runner.onFailure = { [weak self] key in self?.deck.failed(key: key); self?.paint() }
+        runner.onSwitchProfile = { [weak self] next in self?.switchProfile(next: next) }
+        deck.profileName = configs.profile.name
         // Hand edits to deck.json apply without a restart.
         configTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.configs.checkForEdits() }
@@ -93,6 +96,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         orientation.submenu = orientationMenu
         menu.addItem(orientation)
+        let profiles = NSMenuItem(title: "Profile", action: nil, keyEquivalent: "")
+        profiles.submenu = profileMenu
+        menu.addItem(profiles)
         menu.addItem(item("Open Log", #selector(openLog), ""))
         menu.addItem(.separator())
         menu.addItem(loginItem)
@@ -112,6 +118,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         problemLine.isHidden = configs.problem == nil
         accessLine.isHidden = KeySender.checkAccess(prompt: false)
         loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        profileMenu.removeAllItems()
+        for p in configs.document.profiles {
+            let item = NSMenuItem(title: p.name, action: #selector(pickProfile(_:)), keyEquivalent: "")
+            item.representedObject = p.name
+            item.target = self
+            item.state = p.name == configs.device.profile ? .on : .off
+            profileMenu.addItem(item)
+        }
         for i in orientationMenu.items {
             i.state = (i.representedObject as? String) == configs.device.orientation.rawValue ? .on : .off
         }
@@ -124,6 +138,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             log("orientation -> \(o.rawValue)")
         } catch {
             log("orientation: \(error)")
+        }
+    }
+
+    @objc private func pickProfile(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        setProfile(name)
+    }
+
+    /// A Profile key: the next profile, or back to Claude Code.
+    private func switchProfile(next: Bool) {
+        let doc = configs.document
+        let name = next ? doc.nextProfile(device: configs.deviceIndex)
+            : (doc.profileIndex(named: DeckDocument.claudeProfile) != nil ? DeckDocument.claudeProfile : doc.profiles[0].name)
+        setProfile(name)
+    }
+
+    private func setProfile(_ name: String) {
+        do {
+            try configs.updateDevice { $0.profile = name }
+            log("profile -> \(name)")
+        } catch {
+            log("profile: \(error)")
         }
     }
 
@@ -175,6 +211,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func configChanged() {
         let config = configs.config
         deck.apply(config: config)
+        deck.profileName = configs.profile.name
         sessions.setConfig(SessionConfig(config))
         deck.setKeyMap(configs.keyMap)
         pad?.connection?.setBrightness(config.brightness)

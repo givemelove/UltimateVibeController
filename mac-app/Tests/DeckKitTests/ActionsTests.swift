@@ -169,3 +169,67 @@ final class FaceTests: XCTestCase {
         XCTAssertFalse(deck().face(forKey: 0).contains("<image"))
     }
 }
+
+/// Named profiles and the Profile key.
+final class ProfileTests: XCTestCase {
+    var dir: URL!
+    var store: ConfigStore!
+
+    override func setUp() {
+        dir = FileManager.default.temporaryDirectory.appendingPathComponent("profiles-\(UUID().uuidString)")
+        try! FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let config = dir.appendingPathComponent("config.json")
+        try! Data(ConfigTests.liveConfig.utf8).write(to: config)
+        store = ConfigStore(url: dir.appendingPathComponent("deck.json"), layoutURL: dir.appendingPathComponent("none.json"), configURL: config)
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dir) }
+
+    func testNewDuplicateRenameResetDelete() throws {
+        let claude = store.page
+        try store.update { $0.newProfile(device: 0) }
+        XCTAssertEqual(store.device.profile, "Profile")
+        // Blank but for a Profile key where you see the bottom-right corner (knob on the right: physical key 12).
+        XCTAssertEqual(store.page.keys.filter { $0.action != .blank }.map(\.action), [.profile])
+        let seen = store.layout.grid
+        XCTAssertEqual(seen.last!.last!.action, .profile)
+
+        try store.update { $0.duplicateProfile("Profile", device: 0) }
+        XCTAssertEqual(store.device.profile, "Profile copy")
+        var doc = store.document
+        try doc.renameProfile("Profile copy", to: "Music")
+        try store.update { $0 = doc }
+        XCTAssertEqual(store.device.profile, "Music")
+        doc = store.document
+        XCTAssertThrowsError(try doc.renameProfile("Music", to: "Claude Code"))
+
+        // Reset: Claude Code goes back to v0.1's layout.
+        try store.update { $0.devices[0].profile = "Claude Code"; $0.profiles[0].pages[0].keys[0] = KeySpec(.blank) }
+        try store.update { $0.resetProfile("Claude Code", orientation: .knobRight) }
+        XCTAssertEqual(store.page, claude)
+
+        // Delete: the device moves to the first profile left; the last one stays.
+        try store.update { $0.devices[0].profile = "Music" }
+        doc = store.document
+        try doc.deleteProfile("Music")
+        try store.update { $0 = doc }
+        XCTAssertEqual(store.device.profile, "Claude Code")
+        doc = store.document
+        try doc.deleteProfile("Profile")
+        XCTAssertThrowsError(try doc.deleteProfile("Claude Code"))
+        // All of it can be undone.
+        while store.canUndo { store.undo() }
+        XCTAssertEqual(store.document.profiles.map(\.name), ["Claude Code"])
+    }
+
+    func testTheProfileKeyCyclesAndHoldsBack() throws {
+        try store.update { $0.newProfile(device: 0) }
+        try store.update { $0.newProfile(device: 0) }
+        let deck = DeckController(keyMap: store.keyMap, config: store.config, store: SessionStore(cfg: SessionConfig(), file: nil))
+        let key = store.keyMap.keys.first { $0.action == .profile }!.index
+        XCTAssertEqual(deck.press(key: key, heldMs: 100), [.switchProfile(next: true)])
+        XCTAssertEqual(deck.press(key: key, heldMs: 900), [.switchProfile(next: false)])
+        XCTAssertEqual(store.document.nextProfile(device: 0), "Claude Code") // "Profile 2" is last, wraps round
+        deck.profileName = "Profile 2"
+        XCTAssertTrue(deck.face(forKey: key).contains("PROFILE 2"))
+    }
+}

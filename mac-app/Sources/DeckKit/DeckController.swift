@@ -23,6 +23,8 @@ public enum DeckAction: Equatable {
     case runShortcut(String)
     /// Run a script file; flash the key red if it fails.
     case runScript(String, key: Int?)
+    /// Switch to the next profile, or back to Claude Code.
+    case switchProfile(next: Bool)
 }
 
 public final class DeckController {
@@ -72,6 +74,9 @@ public final class DeckController {
     }
 
     public func setKeyMap(_ map: KeyMap) { keyMap = map }
+
+    /// The active profile's name, shown on Profile keys.
+    public var profileName = ""
 
     /// Where custom faces' image files are.
     public var imagesDir = DeckPaths.deckDir.appendingPathComponent("images")
@@ -152,6 +157,7 @@ public final class DeckController {
                                  needsHere: store.needsMe().count, needsElsewhere: store.needsMe(inProject: false).count, size: px)
         case .blank: return faces.blank(size: px)
         case .custom: return faces.command(k.command?.kind.rawValue ?? "", label: k.command?.label ?? "", size: px)
+        case .profile: return faces.command("profile", label: profileName, size: px)
         }
     }
 
@@ -232,6 +238,8 @@ public final class DeckController {
             page = 0
         case .custom:
             if let c = k.command { out += c.actions(key: index); ok(index) }
+        case .profile:
+            out.append(.switchProfile(next: !long)); ok(index)
         default:
             break
         }

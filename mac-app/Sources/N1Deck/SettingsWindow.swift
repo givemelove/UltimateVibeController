@@ -166,6 +166,7 @@ struct PadPane: View {
     var body: some View {
         HStack(spacing: 0) {
             VStack(spacing: 12) {
+                ProfileBar(model: model).frame(maxWidth: .infinity, alignment: .leading)
                 HStack {
                     Picker("", selection: Binding(get: { model.editor.mode }, set: { model.editor.mode = $0; model.objectWillChange.send() })) {
                         Text("Edit").tag(PadEditor.Mode.edit)
@@ -538,6 +539,7 @@ extension Action {
         case .voice: return "Voice"
         case .blank: return "Nothing"
         case .custom: return "General action"
+        case .profile: return "Profile"
         }
     }
 
@@ -566,6 +568,7 @@ extension Action {
         case .voice: return "Starts dictation. Press again to send, hold to send with more time."
         case .blank: return "Does nothing."
         case .custom: return "Runs the general action below."
+        case .profile: return "Switches to the next profile. Hold to go back to Claude Code."
         }
     }
 }
